@@ -1,0 +1,143 @@
+package com.gg.turnlook.features.turno;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.gg.turnlook.common.exception.BadRequestException;
+import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import com.gg.turnlook.features.resenia.ReseniaService;
+import com.gg.turnlook.features.servicio.Servicio;
+import com.gg.turnlook.features.servicio.ServicioService;
+import com.gg.turnlook.features.sucursal.Sucursal;
+import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
+import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
+import com.gg.turnlook.features.usuario.Usuario;
+import com.gg.turnlook.features.usuario.UsuarioService;
+import com.gg.turnlook.features.usuario.rol.ERol;
+import com.gg.turnlook.features.usuario.rol.Rol;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class TurnoAsignacionServicioTest {
+
+    private TurnoRepository turnoRepo;
+    private UsuarioService usuarioService;
+    private ServicioService servicioService;
+    private SucursalService sucursalService;
+    private TurnoService turnoService;
+
+    private Usuario cliente;
+    private Usuario empleado;
+    private Sucursal sucursal;
+    private Servicio servicio;
+
+    @BeforeEach
+    void setUp() {
+        turnoRepo = mock(TurnoRepository.class);
+        usuarioService = mock(UsuarioService.class);
+        servicioService = mock(ServicioService.class);
+        sucursalService = mock(SucursalService.class);
+        turnoService = new TurnoService(turnoRepo, usuarioService, servicioService, sucursalService,
+                mock(ReseniaService.class), mock(NotificacionEventosService.class));
+
+        cliente = usuario(1, "cliente@test.com", true);
+        empleado = usuario(2, "empleado@test.com", true);
+        Rol rolEmpleado = new Rol();
+        rolEmpleado.setRol(ERol.EMPLEADO);
+        empleado.setRoles(new java.util.HashSet<>(List.of(rolEmpleado)));
+        sucursal = new Sucursal();
+        sucursal.setId(10);
+        sucursal.setActivo(true);
+        sucursal.setHoraApertura(java.time.LocalTime.of(9, 0));
+        sucursal.setHoraCierre(java.time.LocalTime.of(18, 0));
+        sucursal.setDiasApertura(new java.util.HashSet<>(List.of(java.time.DayOfWeek.MONDAY)));
+
+        servicio = new Servicio();
+        servicio.setId(100);
+        servicio.setActivo(true);
+        servicio.setDuracion(30);
+        servicio.setPrecio(new BigDecimal("1000"));
+        servicio.setSucursal(sucursal);
+    }
+
+    @Test
+    void registrarTurnoRechazaEmpleadoNoAsignadoAlServicio() {
+        LocalDateTime fecha = proximoLunes(10, 0);
+        TurnoCrearDTO dto = new TurnoCrearDTO();
+        dto.setEmpleadoId(2);
+        dto.setServicioId(100);
+        dto.setFechaHora(fecha);
+
+        when(usuarioService.listarUsuarioPorEmail("cliente@test.com")).thenReturn(cliente);
+        when(usuarioService.listarUsuarioPorId(2)).thenReturn(empleado);
+        when(usuarioService.listarUsuarioPorIdConRoles(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(false);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> turnoService.registrarTurno(dto, "cliente@test.com"));
+        assertTrue(ex.getMessage().toLowerCase().contains("habilitado"), "msg=" + ex.getMessage());
+        verify(turnoRepo, never()).save(any());
+    }
+
+    @Test
+    void disponibilidadRechazaEmpleadoNoAsignadoAlServicio() {
+        when(usuarioService.listarUsuarioPorId(2)).thenReturn(empleado);
+        when(usuarioService.listarUsuarioPorIdConRoles(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(false);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> turnoService.verDisponibilidad(2, 100));
+        assertTrue(ex.getMessage().toLowerCase().contains("habilitado"));
+        verify(turnoRepo, never()).findDisponibilidadPorEmpleado(any(), any(), any(), any());
+    }
+
+    @Test
+    void desasignarNoImpideConsultarDetalleDeTurnoExistente() {
+        Turno turno = new Turno();
+        turno.setId(55);
+        turno.setEstado(EstadoTurno.CONFIRMADO);
+        turno.setFechaHora(proximoLunes(10, 0));
+        turno.setFechaReserva(LocalDateTime.now().minusDays(1));
+        turno.setCliente(cliente);
+        turno.setEmpleado(empleado);
+        turno.setServicio(servicio);
+
+        when(turnoRepo.findByIdConDetalles(55)).thenReturn(Optional.of(turno));
+        when(sucursalService.empleadoPertenece(10, 2)).thenReturn(true);
+        // No se stubbea empleadoHabilitadoParaServicio: no debe ser llamado para consultar detalle
+
+        TurnoResponseDTO dto = turnoService.verDetalleTurnoPorSucursal(55, "empleado@test.com");
+
+        assertNotNull(dto);
+        assertEquals(55, dto.getId());
+        assertEquals(100, dto.getServicio().getId());
+        assertEquals(2, dto.getEmpleado().getId());
+        assertEquals(EstadoTurno.CONFIRMADO, dto.getEstadoTurno());
+        verify(servicioService, never()).empleadoHabilitadoParaServicio(anyInt(), anyInt());
+    }
+
+    private Usuario usuario(Integer id, String email, boolean activo) {
+        Usuario u = new Usuario();
+        u.setId(id);
+        u.setEmail(email);
+        u.setActivo(activo);
+        return u;
+    }
+
+    private LocalDateTime proximoLunes(int hour, int min) {
+        LocalDate d = LocalDate.now().plusDays(1);
+        while (d.getDayOfWeek() != java.time.DayOfWeek.MONDAY) d = d.plusDays(1);
+        return d.atTime(hour, min);
+    }
+}
