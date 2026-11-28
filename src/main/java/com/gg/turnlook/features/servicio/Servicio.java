@@ -2,8 +2,11 @@ package com.gg.turnlook.features.servicio;
 
 import com.gg.turnlook.features.imagen.Imagen;
 import com.gg.turnlook.features.sucursal.Sucursal;
+import com.gg.turnlook.features.usuario.Usuario;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -47,6 +50,20 @@ public class Servicio {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sucursal_id")
     private Sucursal sucursal;
+
+    /// Empleados habilitados para atender este servicio en la sucursal del servicio.
+    /// La asignación es independiente por sucursal porque el servicio pertenece a una sucursal.
+    /// No se cargan por defecto para no impactar consultas existentes.
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "servicio_empleados",
+            joinColumns = @JoinColumn(name = "servicio_id"),
+            inverseJoinColumns = @JoinColumn(name = "empleado_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_servicio_empleado",
+                    columnNames = {"servicio_id", "empleado_id"})
+    )
+    private Set<Usuario> empleadosHabilitados = new HashSet<>();
 
 
 
