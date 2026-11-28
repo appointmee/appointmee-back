@@ -15,9 +15,11 @@ import com.gg.turnlook.features.servicio.dto.ServicioModificarDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioResponseDTO;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.dto.EmpleadoResponseDTO;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,16 +43,18 @@ public class ServicioService {
     private final ReseniaService reseniaService;
     private final UsuarioRepository usuarioRepo;
     private final com.gg.turnlook.features.imagen.ImagenRepository imagenRepo;
+    private final EmpleadoDiasLaborablesService diasLaborablesService;
 
 
 
-    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService, UsuarioRepository usuarioRepo, com.gg.turnlook.features.imagen.ImagenRepository imagenRepo) {
+    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService, UsuarioRepository usuarioRepo, com.gg.turnlook.features.imagen.ImagenRepository imagenRepo, EmpleadoDiasLaborablesService diasLaborablesService) {
         this.servRepo = servRepo;
         this.sucService = sucService;
         this.imagenService = imagenService;
         this.reseniaService = reseniaService;
         this.usuarioRepo = usuarioRepo;
         this.imagenRepo = imagenRepo;
+        this.diasLaborablesService = diasLaborablesService;
     }
 
 
@@ -273,6 +277,16 @@ public class ServicioService {
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponseDTO> listarEmpleadosHabilitadosParaReserva(Integer servicioId) {
+        return listarEmpleadosHabilitadosParaReserva(servicioId, null);
+    }
+
+    /// Con fecha se filtra ademas por dia laborable. Sin fecha se descarta
+    /// unicamente a quienes no trabajan ningun dia (empleados nuevos).
+    /// Se conserva el filtro SCRUM-373 de empleados asignados al servicio.
+
+    @Transactional(readOnly = true)
+    public List<EmpleadoResponseDTO> listarEmpleadosHabilitadosParaReserva(
+            Integer servicioId, LocalDate fecha) {
         Servicio servicio = servRepo.findByIdConSucursalYEmpleador(servicioId)
                 .orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
 
@@ -281,9 +295,25 @@ public class ServicioService {
             return List.of();
         }
 
-        List<Usuario> empleados = usuarioRepo.findActivosBySucursalId(servicio.getSucursal().getId()).stream()
+        Integer sucursalId = servicio.getSucursal().getId();
+        List<Usuario> asignadosActivos = usuarioRepo.findActivosBySucursalId(sucursalId).stream()
                 .filter(u -> asignados.contains(u.getId()))
                 .toList();
+
+        Set<Integer> conDiasLaborables = fecha == null
+                ? diasLaborablesService.empleadosConAlgunDia(sucursalId,
+                        asignadosActivos.stream().map(Usuario::getId).toList())
+                : diasLaborablesService.empleadosQueTrabajanElDia(sucursalId,
+                        asignadosActivos.stream().map(Usuario::getId).toList(),
+                        fecha.getDayOfWeek());
+
+        List<Usuario> empleados = asignadosActivos.stream()
+                .filter(u -> conDiasLaborables.contains(u.getId()))
+                .toList();
+
+        if (empleados.isEmpty()) {
+            return List.of();
+        }
 
         Map<Integer, com.gg.turnlook.features.imagen.Imagen> fotos = imagenesDe(new HashSet<>(empleados));
         Map<Integer, ResumenPuntuacion> puntuaciones = reseniaService.getPuntuacionesEmpleados(
