@@ -101,6 +101,35 @@ public final class DiasSemanaUtil {
     }
 
 
+    /// Convierte los dias laborables de un empleado. A diferencia de los dias de
+    /// apertura, el conjunto vacio es valido: un empleado nuevo no trabaja
+    /// ningun dia hasta que el empleador lo configure.
+    /// Los duplicados se descartan y los nombres se validan con las mismas
+    /// alias que los dias de apertura.
+
+    public static Set<DayOfWeek> aDiasLaborables(List<String> nombres) {
+
+        if (nombres == null) {
+            throw new BadRequestException("La lista de dias laborables es obligatoria");
+        }
+
+        Set<DayOfWeek> dias = new LinkedHashSet<>();
+
+        for (String nombre : nombres) {
+
+            DayOfWeek dia = aDia(nombre);
+
+            if (dia == null) {
+                throw new BadRequestException("El dia laborable '" + nombre + "' no es valido");
+            }
+
+            dias.add(dia);
+        }
+
+        return dias;
+    }
+
+
     /// Devuelve los dias de apertura ordenados de lunes a domingo.
     /// Si la sucursal todavia no tiene dias cargados se devuelven los 7 (abre todos los dias).
 
@@ -108,6 +137,22 @@ public final class DiasSemanaUtil {
 
         if (dias == null || dias.isEmpty()) {
             return ORDEN_SEMANA.stream().map(DayOfWeek::name).toList();
+        }
+
+        return ORDEN_SEMANA.stream()
+                .filter(dias::contains)
+                .map(DayOfWeek::name)
+                .toList();
+    }
+
+
+    /// Los dias laborables vacios se devuelven vacios: a diferencia de los
+    /// dias de apertura, "sin dias" no significa "todos los dias".
+
+    public static List<String> aNombresLaborables(Set<DayOfWeek> dias) {
+
+        if (dias == null || dias.isEmpty()) {
+            return List.of();
         }
 
         return ORDEN_SEMANA.stream()
