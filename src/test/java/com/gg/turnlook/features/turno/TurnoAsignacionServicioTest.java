@@ -1,5 +1,7 @@
 package com.gg.turnlook.features.turno;
 
+import com.gg.turnlook.auth.BloqueoUsuario;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 class TurnoAsignacionServicioTest {
 
     private TurnoRepository turnoRepo;
+    private BloqueoUsuario bloqueoUsuario;
     private UsuarioService usuarioService;
     private ServicioService servicioService;
     private SucursalService sucursalService;
@@ -47,6 +50,7 @@ class TurnoAsignacionServicioTest {
     @BeforeEach
     void setUp() {
         turnoRepo = mock(TurnoRepository.class);
+        bloqueoUsuario = mock(BloqueoUsuario.class);
         usuarioService = mock(UsuarioService.class);
         servicioService = mock(ServicioService.class);
         sucursalService = mock(SucursalService.class);
@@ -54,7 +58,7 @@ class TurnoAsignacionServicioTest {
         cierreExcepcionalService = mock(CierreExcepcionalService.class);
         turnoService = new TurnoService(turnoRepo, usuarioService, servicioService, sucursalService,
                 mock(ReseniaService.class), mock(NotificacionEventosService.class),
-                diasLaborablesService, cierreExcepcionalService);
+                diasLaborablesService, cierreExcepcionalService, bloqueoUsuario);
 
         cliente = usuario(1, "cliente@test.com", true);
         empleado = usuario(2, "empleado@test.com", true);

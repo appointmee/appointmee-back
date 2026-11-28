@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.gg.turnlook.auth.BloqueoUsuario;
 import com.gg.turnlook.auth.password.PasswordResetTokenRepository;
 import com.gg.turnlook.auth.refresh.RefreshTokenRepository;
 import com.gg.turnlook.common.dto.PaginaDTO;
@@ -41,6 +40,7 @@ import com.gg.turnlook.features.sucursal.categoria.ECategoria;
 import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.TurnoRepository;
 import com.gg.turnlook.features.turno.TurnoService;
+
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
@@ -56,6 +56,8 @@ import org.springframework.data.domain.PageRequest;
 
 /** Contrato de paginacion de los listados de SCRUM-367 en la capa de servicio. */
 class PaginacionListadosServiceTest {
+
+
 
     private static final String EMAIL = "ana@example.com";
 
@@ -221,7 +223,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 mock(SucursalService.class), mock(ReseniaService.class),
                 mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
 
         when(repo.findPageByClienteEmail(EMAIL, null, PageRequest.of(1, 10)))
                 .thenReturn(new PageImpl<>(turnos(4), PageRequest.of(1, 10), 14));
@@ -240,7 +242,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 mock(SucursalService.class), mock(ReseniaService.class),
                 mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
 
         when(repo.findPageByClienteEmail(EMAIL, EstadoTurno.CANCELADO, PageRequest.of(0, 10)))
                 .thenReturn(new PageImpl<>(turnos(3), PageRequest.of(0, 10), 3));
@@ -262,7 +264,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 sucursalService, mock(ReseniaService.class),
                 mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(3);
@@ -297,7 +299,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 sucursalService, mock(ReseniaService.class),
                 mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(3);
@@ -316,7 +318,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(RolService.class), mock(ImagenService.class),
                 mock(ReseniaService.class), mock(org.springframework.security.crypto.password.PasswordEncoder.class),
                 mock(RefreshTokenRepository.class), mock(PasswordResetTokenRepository.class),
-                mock(BloqueoUsuario.class), mock(VerificacionRepository.class),
+                mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(VerificacionRepository.class),
                 mock(com.gg.turnlook.features.turno.TurnoBajaService.class));
 
         when(repo.buscarMiniAdminPagina(
@@ -339,7 +341,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(RolService.class), mock(ImagenService.class),
                 mock(ReseniaService.class), mock(org.springframework.security.crypto.password.PasswordEncoder.class),
                 mock(RefreshTokenRepository.class), mock(PasswordResetTokenRepository.class),
-                mock(BloqueoUsuario.class), mock(VerificacionRepository.class),
+                mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(VerificacionRepository.class),
                 mock(com.gg.turnlook.features.turno.TurnoBajaService.class));
 
         when(repo.buscarMiniAdminPagina(
@@ -362,7 +364,7 @@ class PaginacionListadosServiceTest {
                 repo, mock(RolService.class), mock(ImagenService.class),
                 mock(ReseniaService.class), mock(org.springframework.security.crypto.password.PasswordEncoder.class),
                 mock(RefreshTokenRepository.class), mock(PasswordResetTokenRepository.class),
-                mock(BloqueoUsuario.class), mock(VerificacionRepository.class),
+                mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(VerificacionRepository.class),
                 mock(com.gg.turnlook.features.turno.TurnoBajaService.class));
 
         assertThrows(BadRequestException.class, () -> service.listarUsuariosPaginados(
