@@ -15,6 +15,7 @@ import com.gg.turnlook.features.servicio.dto.ServicioModificarDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioResponseDTO;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
@@ -44,10 +45,11 @@ public class ServicioService {
     private final UsuarioRepository usuarioRepo;
     private final com.gg.turnlook.features.imagen.ImagenRepository imagenRepo;
     private final EmpleadoDiasLaborablesService diasLaborablesService;
+    private final CierreExcepcionalService cierreExcepcionalService;
 
 
 
-    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService, UsuarioRepository usuarioRepo, com.gg.turnlook.features.imagen.ImagenRepository imagenRepo, EmpleadoDiasLaborablesService diasLaborablesService) {
+    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService, UsuarioRepository usuarioRepo, com.gg.turnlook.features.imagen.ImagenRepository imagenRepo, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService) {
         this.servRepo = servRepo;
         this.sucService = sucService;
         this.imagenService = imagenService;
@@ -55,6 +57,7 @@ public class ServicioService {
         this.usuarioRepo = usuarioRepo;
         this.imagenRepo = imagenRepo;
         this.diasLaborablesService = diasLaborablesService;
+        this.cierreExcepcionalService = cierreExcepcionalService;
     }
 
 
@@ -290,12 +293,16 @@ public class ServicioService {
         Servicio servicio = servRepo.findByIdConSucursalYEmpleador(servicioId)
                 .orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
 
+        Integer sucursalId = servicio.getSucursal().getId();
+        if (fecha != null && cierreExcepcionalService.estaCerrado(sucursalId, fecha)) {
+            return List.of();
+        }
+
         Set<Integer> asignados = new HashSet<>(servRepo.findIdsEmpleadosHabilitadosActivos(servicioId));
         if (asignados.isEmpty()) {
             return List.of();
         }
 
-        Integer sucursalId = servicio.getSucursal().getId();
         List<Usuario> asignadosActivos = usuarioRepo.findActivosBySucursalId(sucursalId).stream()
                 .filter(u -> asignados.contains(u.getId()))
                 .toList();

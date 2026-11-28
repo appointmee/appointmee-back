@@ -31,4 +31,22 @@ public interface EmpleadoDiasLaborablesRepository
     Optional<EmpleadoDiasLaborables> findConfiguracion(
             @Param("sucursalId") Integer sucursalId,
             @Param("empleadoId") Integer empleadoId);
+
+    /// Configuraciones vigentes en otras sucursales, en una sola consulta para
+    /// todos los empleados del cambio. Las filas huérfanas de empleados ya
+    /// desvinculados no bloquean una asignación nueva.
+    @Query("""
+            SELECT d FROM EmpleadoDiasLaborables d
+            WHERE d.id.empleadoId IN :empleadoIds
+              AND d.id.sucursalId <> :sucursalId
+              AND EXISTS (
+                  SELECT 1 FROM Sucursal s
+                  JOIN s.empleados e
+                  WHERE s.id = d.id.sucursalId
+                    AND e.id = d.id.empleadoId
+              )
+            """)
+    List<EmpleadoDiasLaborables> findVigentesEnOtrasSucursales(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("empleadoIds") Collection<Integer> empleadoIds);
 }

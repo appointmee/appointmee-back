@@ -14,6 +14,7 @@ import com.gg.turnlook.features.usuario.UsuarioRepository;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -112,6 +113,8 @@ public class EmpleadoDiasLaborablesService {
             diasFinales.put(cambio.getEmpleadoId(), dias);
         }
 
+        validarSinSolapamientoEntreSucursales(sucursalId, idsSolicitados, diasFinales);
+
         Map<Integer, EmpleadoDiasLaborables> existentes =
                 repo.findPorSucursalYEmpleados(sucursalId, idsSolicitados).stream()
                         .collect(Collectors.toMap(
@@ -191,6 +194,42 @@ public class EmpleadoDiasLaborablesService {
                         config -> config.getId().getEmpleadoId(),
                         config -> config.getDias() == null ? Set.<DayOfWeek>of() : config.getDias(),
                         (a, b) -> a));
+    }
+
+    /// Un mismo dia no puede quedar asignado a un empleado en dos sucursales
+    /// distintas. Se validan todos los empleados del envío con una sola
+    /// consulta y se informan todas las abreviaturas incompatibles.
+    private void validarSinSolapamientoEntreSucursales(
+            Integer sucursalId,
+            Set<Integer> idsSolicitados,
+            Map<Integer, Set<DayOfWeek>> diasFinales) {
+
+        Map<Integer, Set<DayOfWeek>> ocupadosEnOtras = new HashMap<>();
+        for (EmpleadoDiasLaborables config :
+                repo.findVigentesEnOtrasSucursales(sucursalId, idsSolicitados)) {
+            if (config == null || config.getId() == null) continue;
+            Set<DayOfWeek> ocupados = ocupadosEnOtras.computeIfAbsent(
+                    config.getId().getEmpleadoId(), ignored -> new HashSet<>());
+            if (config.getDias() != null) {
+                ocupados.addAll(config.getDias());
+            }
+        }
+
+        Set<DayOfWeek> incompatibles = new LinkedHashSet<>();
+        for (Map.Entry<Integer, Set<DayOfWeek>> entry : diasFinales.entrySet()) {
+            Set<DayOfWeek> ocupados = ocupadosEnOtras.get(entry.getKey());
+            if (ocupados == null) continue;
+            for (DayOfWeek dia : DiasSemanaUtil.ORDEN_SEMANA) {
+                if (entry.getValue().contains(dia) && ocupados.contains(dia)) {
+                    incompatibles.add(dia);
+                }
+            }
+        }
+
+        if (!incompatibles.isEmpty()) {
+            throw new ConflictException("Este empleado ya trabaja en otra sucursal el dia: "
+                    + DiasSemanaUtil.aAbreviaturas(incompatibles));
+        }
     }
 
     private void validarEmpleador(Sucursal sucursal, String empleadorEmail) {

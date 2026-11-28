@@ -43,7 +43,8 @@ class TurnoBajaDetalleTest {
         service = new TurnoService(turnoRepo, mock(UsuarioService.class),
                 mock(ServicioService.class), sucursalService,
                 mock(ReseniaService.class), mock(NotificacionEventosService.class),
-                mock(EmpleadoDiasLaborablesService.class));
+                mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
 
         sucursal = new Sucursal();
         sucursal.setId(4);

@@ -21,6 +21,7 @@ import com.gg.turnlook.features.sucursal.dto.SucursalCrearDTO;
 import com.gg.turnlook.features.sucursal.dto.SucursalMiniDTO;
 import com.gg.turnlook.features.sucursal.dto.SucursalModificarDTO;
 import com.gg.turnlook.features.sucursal.dto.SucursalResponseDTO;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioService;
@@ -58,10 +59,11 @@ public class SucursalService {
     private final GestionEmpleadoService gestionEmpleadoService;
     private final RolService rolService;
     private final TurnoBajaService turnoBajaService;
+    private final EmpleadoDiasLaborablesRepository diasLaborablesRepo;
 
 
 
-    public SucursalService(SucursalRepository sucRepo, CategoriaRepository catRepo, ImagenRepository imagenRepo, UsuarioService usuarioService, ImagenService imagenService, ReseniaService reseniaService, GestionEmpleadoService gestionEmpleadoService, RolService rolService, TurnoBajaService turnoBajaService) {
+    public SucursalService(SucursalRepository sucRepo, CategoriaRepository catRepo, ImagenRepository imagenRepo, UsuarioService usuarioService, ImagenService imagenService, ReseniaService reseniaService, GestionEmpleadoService gestionEmpleadoService, RolService rolService, TurnoBajaService turnoBajaService, EmpleadoDiasLaborablesRepository diasLaborablesRepo) {
         this.sucRepo = sucRepo;
         this.catRepo = catRepo;
         this.imagenRepo = imagenRepo;
@@ -71,6 +73,7 @@ public class SucursalService {
         this.gestionEmpleadoService = gestionEmpleadoService;
         this.rolService = rolService;
         this.turnoBajaService = turnoBajaService;
+        this.diasLaborablesRepo = diasLaborablesRepo;
     }
 
 
@@ -688,6 +691,11 @@ public class SucursalService {
         sucursal.getEmpleados().remove(empleado);
 
         sucRepo.save(sucursal);
+
+        // La configuración de días de esta relación se elimina para que no
+        // bloquee una asignación futura en otra sucursal.
+        diasLaborablesRepo.findConfiguracion(sucursalId, empleadoId)
+                .ifPresent(diasLaborablesRepo::delete);
 
         // La baja de la relación no afecta los turnos que el empleado tenga en
         // otras sucursales.

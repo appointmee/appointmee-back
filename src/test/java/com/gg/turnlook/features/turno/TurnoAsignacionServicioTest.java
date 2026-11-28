@@ -11,6 +11,7 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
@@ -35,6 +36,7 @@ class TurnoAsignacionServicioTest {
     private ServicioService servicioService;
     private SucursalService sucursalService;
     private EmpleadoDiasLaborablesService diasLaborablesService;
+    private CierreExcepcionalService cierreExcepcionalService;
     private TurnoService turnoService;
 
     private Usuario cliente;
@@ -49,9 +51,10 @@ class TurnoAsignacionServicioTest {
         servicioService = mock(ServicioService.class);
         sucursalService = mock(SucursalService.class);
         diasLaborablesService = mock(EmpleadoDiasLaborablesService.class);
+        cierreExcepcionalService = mock(CierreExcepcionalService.class);
         turnoService = new TurnoService(turnoRepo, usuarioService, servicioService, sucursalService,
                 mock(ReseniaService.class), mock(NotificacionEventosService.class),
-                diasLaborablesService);
+                diasLaborablesService, cierreExcepcionalService);
 
         cliente = usuario(1, "cliente@test.com", true);
         empleado = usuario(2, "empleado@test.com", true);
@@ -147,6 +150,51 @@ class TurnoAsignacionServicioTest {
 
         assertDoesNotThrow(() -> turnoService.registrarTurno(dto, "cliente@test.com"));
         verify(turnoRepo).save(any(Turno.class));
+    }
+
+    @Test
+    void registrarTurnoRechazaSucursalCerradaEsaFecha() {
+        LocalDateTime fecha = proximoLunes(10, 0);
+        TurnoCrearDTO dto = new TurnoCrearDTO();
+        dto.setEmpleadoId(2);
+        dto.setServicioId(100);
+        dto.setFechaHora(fecha);
+
+        when(usuarioService.listarUsuarioPorEmail("cliente@test.com")).thenReturn(cliente);
+        when(usuarioService.listarUsuarioPorIdConRoles(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(cierreExcepcionalService.estaCerrado(10, fecha.toLocalDate())).thenReturn(true);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> turnoService.registrarTurno(dto, "cliente@test.com"));
+
+        assertTrue(ex.getMessage().toLowerCase().contains("cerrada"), "msg=" + ex.getMessage());
+        verify(diasLaborablesService, never()).trabajaElDia(anyInt(), anyInt(), any());
+        verify(turnoRepo, never()).save(any());
+    }
+
+    @Test
+    void disponibilidadNoMuestraHorariosEnFechaCerrada() {
+        when(usuarioService.listarUsuarioPorId(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(diasLaborablesService.diasLaborables(10, 2)).thenReturn(Set.of(DayOfWeek.MONDAY));
+        when(cierreExcepcionalService.fechasCerradas(eq(10), any(), any()))
+                .thenReturn(Set.of(LocalDate.now()));
+        when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), any()))
+                .thenReturn(List.of());
+
+        var disponibilidad = turnoService.verDisponibilidad(2, 100);
+
+        assertEquals(21, disponibilidad.size());
+        assertTrue(disponibilidad.getFirst().getHorarios().isEmpty());
+        assertTrue(disponibilidad.stream()
+                .filter(d -> d.getFecha().getDayOfWeek() == DayOfWeek.MONDAY)
+                .anyMatch(d -> !d.getHorarios().isEmpty()));
+        verify(cierreExcepcionalService, times(1)).fechasCerradas(eq(10), any(), any());
     }
 
     @Test

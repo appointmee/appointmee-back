@@ -16,6 +16,7 @@ import com.gg.turnlook.features.servicio.dto.ServicioTurnoResponseDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.dto.DisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoClienteResponseDTO;
@@ -67,9 +68,10 @@ public class TurnoService {
     private final ReseniaService reseniaService;
     private final NotificacionEventosService notificacionEventosService;
     private final EmpleadoDiasLaborablesService diasLaborablesService;
+    private final CierreExcepcionalService cierreExcepcionalService;
 
 
-    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService) {
+    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
         this.servicioService = servicioService;
@@ -77,6 +79,7 @@ public class TurnoService {
         this.reseniaService = reseniaService;
         this.notificacionEventosService = notificacionEventosService;
         this.diasLaborablesService = diasLaborablesService;
+        this.cierreExcepcionalService = cierreExcepcionalService;
     }
 
 
@@ -115,6 +118,13 @@ public class TurnoService {
 
         if (!servicio.getSucursal().abreElDia(turno.getFechaHora().toLocalDate().getDayOfWeek())) {
             throw new BadRequestException("La sucursal no abre ese dia");
+        }
+
+        // El cierre excepcional prevalece sobre apertura, dias laborables y
+        // asignaciones: ni una llamada directa al backend puede crear el turno.
+        if (cierreExcepcionalService.estaCerrado(servicio.getSucursal().getId(),
+                turno.getFechaHora().toLocalDate())) {
+            throw new BadRequestException("La sucursal esta cerrada esa fecha");
         }
 
         // La asignacion al servicio (SCRUM-373) y los dias laborables son dos
@@ -192,6 +202,8 @@ public class TurnoService {
 
         LocalDate hoy = LocalDate.now();
         LocalDateTime ahora = LocalDateTime.now();
+        Set<LocalDate> cierres = cierreExcepcionalService.fechasCerradas(
+                sucursal.getId(), hoy, hoy.plusDays(DIAS_DISPONIBILIDAD - 1));
 
         LocalDateTime desde = hoy.atStartOfDay();
         LocalDateTime hasta = hoy.plusDays(DIAS_DISPONIBILIDAD - 1).atTime(LocalTime.MAX);
@@ -205,8 +217,10 @@ public class TurnoService {
         for (int i = 0; i < DIAS_DISPONIBILIDAD; i++) {
             LocalDate dia = hoy.plusDays(i);
 
-            // Sin horarios si la sucursal esta cerrada o el empleado no trabaja ese dia.
-            if (!sucursal.abreElDia(dia.getDayOfWeek())
+            // Sin horarios si hay cierre excepcional, la sucursal no abre ese
+            // dia o el empleado no trabaja: la primera regla prevalece.
+            if (cierres.contains(dia)
+                    || !sucursal.abreElDia(dia.getDayOfWeek())
                     || !diasLaborables.contains(dia.getDayOfWeek())) {
                 disponibilidad.put(dia, Collections.emptyList());
                 continue;

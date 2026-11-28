@@ -1,6 +1,7 @@
 package com.gg.turnlook.features.turno;
 
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,16 @@ public class TurnoBajaService {
     public int cancelarPorBajaSucursal(Integer sucursalId) {
         return cancelar(turnoRepo.findCancelablesPorSucursal(
                 sucursalId, ESTADOS_CANCELABLES));
+    }
+
+    /// Cierre excepcional: alcanza solo los turnos activos de esa sucursal y
+    /// esa fecha, con el mismo tratamiento que cualquier otra baja.
+    @Transactional
+    public int cancelarPorCierreExcepcional(Integer sucursalId, LocalDate fecha) {
+        if (sucursalId == null || fecha == null) return 0;
+        return cancelar(turnoRepo.findCancelablesPorSucursalYFecha(
+                sucursalId, fecha.atStartOfDay(), fecha.plusDays(1).atStartOfDay(),
+                ESTADOS_CANCELABLES));
     }
 
     /** Desvinculación de una relación: sólo los turnos de esa empleado-sucursal. */
