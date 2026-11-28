@@ -39,7 +39,7 @@ public class TurnoController {
                                             @AuthenticationPrincipal String clienteEmail) {
 
         turnoService.registrarTurno(turno, clienteEmail);
-        return ResponseEntity.ok().body("Se reservó el turno correctamente");
+        return ResponseEntity.ok().body("Se reserv├│ el turno correctamente");
     }
 
 
@@ -58,7 +58,7 @@ public class TurnoController {
                                            @AuthenticationPrincipal String empleadorEmail) {
 
         turnoService.cancelarTurno(turnoId, empleadorEmail);
-        return ResponseEntity.ok().body("Se canceló el turno correctamente");
+        return ResponseEntity.ok().body("Se cancel├│ el turno correctamente");
     }
 
 
@@ -68,7 +68,7 @@ public class TurnoController {
                                             @AuthenticationPrincipal String userEmail) {
 
         turnoService.finalizarTurno(turnoId, userEmail);
-        return ResponseEntity.ok().body("Se finalizó el turno correctamente");
+        return ResponseEntity.ok().body("Se finaliz├│ el turno correctamente");
     }
 
 
@@ -171,7 +171,7 @@ public class TurnoController {
                                                  @AuthenticationPrincipal String clienteEmail) {
 
         turnoService.reseniarTurno(turnoId, resenia, clienteEmail);
-        return ResponseEntity.ok().body("Reseña guardada correctamente");
+        return ResponseEntity.ok().body("Rese├▒a guardada correctamente");
     }
 
 }
