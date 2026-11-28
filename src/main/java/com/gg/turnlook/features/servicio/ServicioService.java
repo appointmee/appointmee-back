@@ -1,11 +1,14 @@
 package com.gg.turnlook.features.servicio;
 
 import com.gg.turnlook.common.exception.BadRequestException;
+import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.features.imagen.ImagenService;
 import com.gg.turnlook.features.resenia.ReseniaService;
 import com.gg.turnlook.features.resenia.ReseniaService.ResumenPuntuacion;
+import com.gg.turnlook.features.servicio.dto.EmpleadoAsignacionServicioDTO;
+import com.gg.turnlook.features.servicio.dto.ServicioAsignacionesActualizarDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioCrearDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioMiniDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioModificarDTO;
@@ -13,9 +16,17 @@ import com.gg.turnlook.features.servicio.dto.ServicioResponseDTO;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.usuario.Usuario;
+import com.gg.turnlook.features.usuario.UsuarioRepository;
+import com.gg.turnlook.features.usuario.dto.EmpleadoResponseDTO;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 
@@ -28,14 +39,18 @@ public class ServicioService {
     private final SucursalService sucService;
     private final ImagenService imagenService;
     private final ReseniaService reseniaService;
+    private final UsuarioRepository usuarioRepo;
+    private final com.gg.turnlook.features.imagen.ImagenRepository imagenRepo;
 
 
 
-    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService) {
+    public ServicioService(ServicioRepository servRepo, SucursalService sucService, ImagenService imagenService, ReseniaService reseniaService, UsuarioRepository usuarioRepo, com.gg.turnlook.features.imagen.ImagenRepository imagenRepo) {
         this.servRepo = servRepo;
         this.sucService = sucService;
         this.imagenService = imagenService;
         this.reseniaService = reseniaService;
+        this.usuarioRepo = usuarioRepo;
+        this.imagenRepo = imagenRepo;
     }
 
 
@@ -197,6 +212,131 @@ public class ServicioService {
     public Servicio listarServicioPorId(Integer servicioId) {
         return servRepo.findById(servicioId).
                 orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<EmpleadoAsignacionServicioDTO> listarAsignacionesServicio(Integer servicioId, String empleadorEmail) {
+
+        Servicio servicio = servRepo.findByIdConSucursalYEmpleador(servicioId)
+                .orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
+
+        validarAccesoGestionAsignaciones(servicio, empleadorEmail);
+
+        Set<Integer> asignados = new HashSet<>(servRepo.findIdsEmpleadosHabilitadosActivos(servicioId));
+
+        return usuarioRepo.findActivosBySucursalId(servicio.getSucursal().getId()).stream()
+                .map(u -> new EmpleadoAsignacionServicioDTO(
+                        u.getId(), u.getNombre(), u.getApellido(), asignados.contains(u.getId())))
+                .toList();
+    }
+
+    @Transactional
+    public void actualizarAsignacionesServicio(Integer servicioId,
+                                               ServicioAsignacionesActualizarDTO dto,
+                                               String empleadorEmail) {
+
+        Servicio servicio = servRepo.findByIdConAsignaciones(servicioId)
+                .orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
+
+        validarAccesoGestionAsignaciones(servicio, empleadorEmail);
+
+        List<Integer> idsSolicitados = dto.getEmpleadosIds();
+        if (idsSolicitados.stream().anyMatch(Objects::isNull)) {
+            throw new BadRequestException("La lista de empleados asignados contiene un identificador inválido");
+        }
+
+        Set<Integer> idsDeseados = new LinkedHashSet<>(idsSolicitados);
+        if (idsDeseados.size() != idsSolicitados.size()) {
+            throw new BadRequestException("La lista de empleados asignados contiene duplicados");
+        }
+
+        Map<Integer, Usuario> empleadosSucursal = usuarioRepo.findActivosBySucursalId(servicio.getSucursal().getId())
+                .stream()
+                .collect(Collectors.toMap(Usuario::getId, u -> u, (a, b) -> a));
+
+        for (Integer empleadoId : idsDeseados) {
+            if (!empleadosSucursal.containsKey(empleadoId)) {
+                throw new ConflictException("El empleado no pertenece a la sucursal del servicio");
+            }
+        }
+
+        Set<Usuario> nuevosAsignados = idsDeseados.stream()
+                .map(empleadosSucursal::get)
+                .collect(Collectors.toCollection(HashSet::new));
+
+        // Reemplazo controlado: solo afecta asignaciones futuras/disponibilidad.
+        // No toca turnos existentes ni su historial.
+        servicio.getEmpleadosHabilitados().clear();
+        servicio.getEmpleadosHabilitados().addAll(nuevosAsignados);
+        servRepo.save(servicio);
+    }
+
+    @Transactional(readOnly = true)
+    public List<EmpleadoResponseDTO> listarEmpleadosHabilitadosParaReserva(Integer servicioId) {
+        Servicio servicio = servRepo.findByIdConSucursalYEmpleador(servicioId)
+                .orElseThrow(() -> new NotFoundException("Servicio no encontrado"));
+
+        Set<Integer> asignados = new HashSet<>(servRepo.findIdsEmpleadosHabilitadosActivos(servicioId));
+        if (asignados.isEmpty()) {
+            return List.of();
+        }
+
+        List<Usuario> empleados = usuarioRepo.findActivosBySucursalId(servicio.getSucursal().getId()).stream()
+                .filter(u -> asignados.contains(u.getId()))
+                .toList();
+
+        Map<Integer, com.gg.turnlook.features.imagen.Imagen> fotos = imagenesDe(new HashSet<>(empleados));
+        Map<Integer, ResumenPuntuacion> puntuaciones = reseniaService.getPuntuacionesEmpleados(
+                empleados.stream().map(Usuario::getId).toList(),
+                servicio.getSucursal().getId());
+
+        return empleados.stream()
+                .map(emp -> new com.gg.turnlook.features.usuario.dto.EmpleadoResponseDTO(
+                        emp.getId(), emp.getNombre(), emp.getApellido(),
+                        com.gg.turnlook.features.usuario.FotoPerfilUsuario.resolver(fotos.get(emp.getId())),
+                        puntuacionDe(puntuaciones.get(emp.getId())),
+                        cantidadDe(puntuaciones.get(emp.getId()))))
+                .toList();
+    }
+
+    private void validarAccesoGestionAsignaciones(Servicio servicio, String empleadorEmail) {
+        if (!sucService.esEmpleadorAca(servicio.getSucursal(), empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+    }
+
+    private Map<Integer, com.gg.turnlook.features.imagen.Imagen> imagenesDe(Set<Usuario> usuarios) {
+        Map<Integer, Integer> fotoIdPorUsuario = new java.util.HashMap<>();
+        List<Integer> ids = new java.util.ArrayList<>();
+
+        for (Usuario usuario : usuarios) {
+            com.gg.turnlook.features.imagen.Imagen foto = usuario.getFotoPerfil();
+            if (foto == null || foto.getId() == null) {
+                continue;
+            }
+            fotoIdPorUsuario.put(usuario.getId(), foto.getId());
+            ids.add(foto.getId());
+        }
+
+        if (ids.isEmpty()) return Map.of();
+
+        Map<Integer, com.gg.turnlook.features.imagen.Imagen> imagenesPorId = imagenRepo.findAllById(ids.stream().distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(com.gg.turnlook.features.imagen.Imagen::getId, img -> img, (a, b) -> a));
+
+        Map<Integer, com.gg.turnlook.features.imagen.Imagen> resultado = new java.util.HashMap<>();
+        for (Map.Entry<Integer, Integer> entry : fotoIdPorUsuario.entrySet()) {
+            com.gg.turnlook.features.imagen.Imagen imagen = imagenesPorId.get(entry.getValue());
+            if (imagen != null) {
+                resultado.put(entry.getKey(), imagen);
+            }
+        }
+
+        return resultado;
+    }
+
+    public boolean empleadoHabilitadoParaServicio(Integer servicioId, Integer empleadoId) {
+        return servRepo.existeAsignacionActiva(servicioId, empleadoId);
     }
 
 
