@@ -263,10 +263,8 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
               AND sv.sucursal.activo = true
               AND EXISTS (
                   SELECT 1 FROM Servicio s2
-                  WHERE s2.sucursal = sv.sucursal AND s2.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM sv.sucursal.empleados e WHERE e.activo = true
+                  JOIN s2.empleadosHabilitados eh
+                  WHERE s2.sucursal = sv.sucursal AND s2.activo = true AND eh.activo = true
               )
             GROUP BY sv.sucursal.id
             ORDER BY COUNT(t) DESC, sv.sucursal.id ASC
