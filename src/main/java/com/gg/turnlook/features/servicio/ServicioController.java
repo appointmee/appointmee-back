@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.servicio;
 
+import com.gg.turnlook.features.servicio.dto.ServicioAsignacionesActualizarDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioCrearDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioModificarDTO;
 import jakarta.validation.Valid;
@@ -80,6 +81,35 @@ public class ServicioController {
             @PathVariable("servicioId") Integer servicioId) {
 
         return ResponseEntity.ok().body(servicioService.verServicioPorId(servicioId));
+    }
+
+    @PreAuthorize("hasRole('EMPLEADOR')")
+    @GetMapping("/{servicioId}/empleados-asignaciones")
+    public ResponseEntity<?> listarAsignacionesServicio(
+            @PathVariable("servicioId") Integer servicioId,
+            @AuthenticationPrincipal String empleadorEmail) {
+
+        return ResponseEntity.ok().body(
+                servicioService.listarAsignacionesServicio(servicioId, empleadorEmail));
+    }
+
+    @PreAuthorize("hasRole('EMPLEADOR')")
+    @PutMapping("/{servicioId}/empleados-asignaciones")
+    public ResponseEntity<?> actualizarAsignacionesServicio(
+            @PathVariable("servicioId") Integer servicioId,
+            @Valid @RequestBody ServicioAsignacionesActualizarDTO dto,
+            @AuthenticationPrincipal String empleadorEmail) {
+
+        servicioService.actualizarAsignacionesServicio(servicioId, dto, empleadorEmail);
+        return ResponseEntity.ok().body("Se actualizaron las asignaciones del servicio");
+    }
+
+    @GetMapping("/{servicioId}/empleados-habilitados")
+    public ResponseEntity<?> listarEmpleadosHabilitados(
+            @PathVariable("servicioId") Integer servicioId) {
+
+        return ResponseEntity.ok().body(
+                servicioService.listarEmpleadosHabilitadosParaReserva(servicioId));
     }
 
 

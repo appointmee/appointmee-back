@@ -20,10 +20,8 @@ public interface SucursalVisitaRepository extends JpaRepository<SucursalVisita, 
               AND v.sucursal.activo = true
               AND EXISTS (
                   SELECT 1 FROM Servicio sv
-                  WHERE sv.sucursal = v.sucursal AND sv.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM v.sucursal.empleados e WHERE e.activo = true
+                  JOIN sv.empleadosHabilitados eh
+                  WHERE sv.sucursal = v.sucursal AND sv.activo = true AND eh.activo = true
               )
             ORDER BY v.fechaVisita DESC, v.sucursal.id ASC
             """)

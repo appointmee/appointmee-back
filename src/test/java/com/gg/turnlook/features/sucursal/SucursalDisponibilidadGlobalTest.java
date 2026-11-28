@@ -29,12 +29,16 @@ class SucursalDisponibilidadGlobalTest {
     @Test
     void incluyeSucursalConServicioDisponibleYEmpleadoActivo() {
         Sucursal operativa = guardarSucursal("Barberia operativa", true);
-        guardarServicio(operativa, true);
-        agregarEmpleado(operativa, guardarUsuario("operativo@test.com", true));
+        Usuario empleadoOperativo = guardarUsuario("operativo@test.com", true);
+        agregarEmpleado(operativa, empleadoOperativo);
+        Servicio servicioOperativo = guardarServicio(operativa, true);
+        asignarEmpleado(servicioOperativo, empleadoOperativo);
 
         Sucursal inactiva = guardarSucursal("Barberia inactiva", false);
-        guardarServicio(inactiva, true);
-        agregarEmpleado(inactiva, guardarUsuario("inactiva@test.com", true));
+        Usuario empleadoInactiva = guardarUsuario("inactiva@test.com", true);
+        agregarEmpleado(inactiva, empleadoInactiva);
+        Servicio servicioInactivo = guardarServicio(inactiva, true);
+        asignarEmpleado(servicioInactivo, empleadoInactiva);
 
         refrescar();
 
@@ -65,8 +69,10 @@ class SucursalDisponibilidadGlobalTest {
     @Test
     void excluyeSucursalSinEmpleadosActivos() {
         Sucursal conEmpleadoInactivo = guardarSucursal("Con empleado inactivo", true);
-        guardarServicio(conEmpleadoInactivo, true);
-        agregarEmpleado(conEmpleadoInactivo, guardarUsuario("empleado-inactivo@test.com", false));
+        Servicio servicioInactivo = guardarServicio(conEmpleadoInactivo, true);
+        Usuario empleadoInactivo = guardarUsuario("empleado-inactivo@test.com", false);
+        agregarEmpleado(conEmpleadoInactivo, empleadoInactivo);
+        asignarEmpleado(servicioInactivo, empleadoInactivo);
 
         Sucursal sinEmpleados = guardarSucursal("Sin empleados", true);
         guardarServicio(sinEmpleados, true);
@@ -76,6 +82,17 @@ class SucursalDisponibilidadGlobalTest {
         Set<Integer> visibles = ids(repository.findOperativas(null, null));
         assertFalse(visibles.contains(conEmpleadoInactivo.getId()));
         assertFalse(visibles.contains(sinEmpleados.getId()));
+    }
+
+    @Test
+    void excluyeSucursalConServicioYEmpleadosPeroSinAsignaciones() {
+        Sucursal sinAsignaciones = guardarSucursal("Sin asignaciones", true);
+        guardarServicio(sinAsignaciones, true);
+        agregarEmpleado(sinAsignaciones, guardarUsuario("sin-asignacion@test.com", true));
+
+        refrescar();
+
+        assertFalse(ids(repository.findOperativas(null, null)).contains(sinAsignaciones.getId()));
     }
 
     @Test
@@ -95,6 +112,7 @@ class SucursalDisponibilidadGlobalTest {
         Servicio servicio = guardarServicio(sucursal, false);
         Usuario empleado = guardarUsuario("se-recupera@test.com", false);
         agregarEmpleado(sucursal, empleado);
+        asignarEmpleado(servicio, empleado);
         refrescar();
 
         assertFalse(ids(repository.findOperativas(null, null)).contains(sucursal.getId()));
@@ -159,6 +177,12 @@ class SucursalDisponibilidadGlobalTest {
     private void agregarEmpleado(Sucursal sucursal, Usuario empleado) {
         sucursal.getEmpleados().add(empleado);
         repository.saveAndFlush(sucursal);
+    }
+
+    private void asignarEmpleado(Servicio servicio, Usuario empleado) {
+        Servicio administrado = entityManager.find(Servicio.class, servicio.getId());
+        administrado.getEmpleadosHabilitados().add(empleado);
+        entityManager.flush();
     }
 
     private void refrescar() {

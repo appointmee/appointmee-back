@@ -13,14 +13,20 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import lombok.RequiredArgsConstructor;
 @Component @RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
-    // Lecturas públicas cuyo contenido no depende de la sesión: un token
-    // vencido no debe impedir verlas, pero un token válido sí debe seguir
+    // Lecturas publicas cuyo contenido no depende de la sesion: un token
+    // vencido no debe impedir verlas, pero un token valido si debe seguir
     // resolviendo al usuario para las secciones personales.
     private static final java.util.Set<String> LECTURAS_PUBLICAS =
             java.util.Set.of("/sucursales/recomendaciones");
 
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepo;
+
+    private boolean esLecturaPublica(String path) {
+        if (LECTURAS_PUBLICAS.contains(path)) return true;
+        return path != null && path.matches("^/servicios/\\d+/empleados-habilitados$");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -39,7 +45,7 @@ public class JwtFilter extends OncePerRequestFilter {
             if (!usuario.isEmailVerificado()) throw new JwtException("Email no verificado");
             if (!usuario.getId().equals(claims.get("id", Integer.class)) ||
                     !Integer.valueOf(usuario.getCredencialesVersion()).equals(claims.get("version", Integer.class))) {
-                throw new JwtException("Sesión revocada");
+                throw new JwtException("Sesion revocada");
             }
             var roles = usuario.getRoles().stream()
                     .map(r -> new SimpleGrantedAuthority("ROLE_" + r.getRol().name())).toList();
@@ -47,13 +53,13 @@ public class JwtFilter extends OncePerRequestFilter {
                     new UsernamePasswordAuthenticationToken(usuario.getEmail(), null, roles));
         } catch (JwtException | IllegalArgumentException e) {
             SecurityContextHolder.clearContext();
-            if (LECTURAS_PUBLICAS.contains(path)) {
+            if (esLecturaPublica(path)) {
                 chain.doFilter(request, response);
                 return;
             }
             response.setStatus(401);
             response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"message\":\"Token inválido, vencido o revocado\"}");
+            response.getWriter().write("{\"message\":\"Token invalido, vencido o revocado\"}");
             return;
         }
         chain.doFilter(request, response);

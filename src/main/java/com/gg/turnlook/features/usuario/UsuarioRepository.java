@@ -5,6 +5,7 @@ import com.gg.turnlook.features.usuario.rol.ERol;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -56,6 +57,18 @@ public interface UsuarioRepository extends JpaRepository<Usuario,Integer> {
 
     @Query("select u.id from Usuario u where u.email = :email and u.activo = true")
     Optional<Integer> findIdByEmailAndActivoTrue(@Param("email") String email);
+
+    @EntityGraph(attributePaths = {"fotoPerfil"})
+    @Query("""
+            SELECT DISTINCT u
+            FROM Sucursal s
+            JOIN s.empleados u
+            WHERE s.id = :sucursalId
+                AND s.activo = true
+                AND u.activo = true
+            ORDER BY u.apellido ASC, u.nombre ASC, u.id ASC
+            """)
+    List<Usuario> findActivosBySucursalId(@Param("sucursalId") Integer sucursalId);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from Usuario u where u.id = :id")

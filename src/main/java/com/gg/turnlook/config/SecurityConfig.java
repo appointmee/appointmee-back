@@ -112,6 +112,7 @@ public class SecurityConfig {
                                 "/sucursales/*/resenias/paginado",
                                 "/servicios/listar/sucursal/*",
                                 "/servicios/*",
+                                "/servicios/*/empleados-habilitados",
                                 "/turnos/disponibilidad/empleado/*/servicio/*")
                         .permitAll()
                         .anyRequest().authenticated())

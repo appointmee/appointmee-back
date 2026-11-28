@@ -105,6 +105,10 @@ public class TurnoService {
             throw new BadRequestException("El empleado elegido no pertenece a esa sucursal");
         }
 
+        if (!servicioService.empleadoHabilitadoParaServicio(servicio.getId(), empleado.getId())) {
+            throw new BadRequestException("El empleado no está habilitado para atender este servicio");
+        }
+
         if (!servicio.getSucursal().abreElDia(turno.getFechaHora().toLocalDate().getDayOfWeek())) {
             throw new BadRequestException("La sucursal no abre ese dia");
         }
@@ -165,6 +169,10 @@ public class TurnoService {
 
         if (!sucursalService.enSucursal(empleado.getEmail(), sucursal)) {
             throw new BadRequestException("El empleado no pertenece a la sucursal");
+        }
+
+        if (!servicioService.empleadoHabilitadoParaServicio(servicio.getId(), empleado.getId())) {
+            throw new BadRequestException("El empleado no está habilitado para atender este servicio");
         }
 
         LocalDate hoy = LocalDate.now();

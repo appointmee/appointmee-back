@@ -102,10 +102,8 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
                              REPLACE(LOWER(s.nombre), ' ', '')) > 0)
               AND EXISTS (
                   SELECT 1 FROM Servicio sv
-                  WHERE sv.sucursal = s AND sv.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM s.empleados e WHERE e.activo = true
+                  JOIN sv.empleadosHabilitados eh
+                  WHERE sv.sucursal = s AND sv.activo = true AND eh.activo = true
               )
             """)
     List<Sucursal> findOperativasFiltradas(
@@ -130,10 +128,8 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
                    OR STR(s.id) = :nombreOriginal)
               AND EXISTS (
                   SELECT 1 FROM Servicio sv
-                  WHERE sv.sucursal = s AND sv.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM s.empleados e WHERE e.activo = true
+                  JOIN sv.empleadosHabilitados eh
+                  WHERE sv.sucursal = s AND sv.activo = true AND eh.activo = true
               )
             """)
     long contarOperativasFiltradas(
@@ -180,12 +176,9 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
                        OR CAST(s.id AS VARCHAR) = :nombreOriginal)
                   AND EXISTS (
                       SELECT 1 FROM servicios sv
-                      WHERE sv.sucursal_id = s.id AND sv.activo = true
-                  )
-                  AND EXISTS (
-                      SELECT 1 FROM sucursal_empleados se
-                      JOIN usuarios u ON u.id = se.usuario_id
-                      WHERE se.sucursal_id = s.id AND u.activo = true
+                      JOIN servicio_empleados se_asig ON se_asig.servicio_id = sv.id
+                      JOIN usuarios ue ON ue.id = se_asig.empleado_id
+                      WHERE sv.sucursal_id = s.id AND sv.activo = true AND ue.activo = true
                   )
             ),
             puntuaciones AS (
@@ -270,12 +263,9 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
                        ))
                   AND EXISTS (
                       SELECT 1 FROM servicios sv
-                      WHERE sv.sucursal_id = s.id AND sv.activo = true
-                  )
-                  AND EXISTS (
-                      SELECT 1 FROM sucursal_empleados se
-                      JOIN usuarios u ON u.id = se.usuario_id
-                      WHERE se.sucursal_id = s.id AND u.activo = true
+                      JOIN servicio_empleados se_asig ON se_asig.servicio_id = sv.id
+                      JOIN usuarios ue ON ue.id = se_asig.empleado_id
+                      WHERE sv.sucursal_id = s.id AND sv.activo = true AND ue.activo = true
                   )
             ),
             puntuaciones AS (
@@ -347,10 +337,8 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
               AND (:categoria IS NULL OR s.categoria.categoria = :categoria)
               AND EXISTS (
                   SELECT 1 FROM Servicio sv
-                  WHERE sv.sucursal = s AND sv.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM s.empleados e WHERE e.activo = true
+                  JOIN sv.empleadosHabilitados eh
+                  WHERE sv.sucursal = s AND sv.activo = true AND eh.activo = true
               )
             """)
     long contarOperativasAdminFiltrado(
@@ -375,10 +363,8 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
               AND s.fechaCreacion >= :desde
               AND EXISTS (
                   SELECT 1 FROM Servicio sv
-                  WHERE sv.sucursal = s AND sv.activo = true
-              )
-              AND EXISTS (
-                  SELECT 1 FROM s.empleados e WHERE e.activo = true
+                  JOIN sv.empleadosHabilitados eh
+                  WHERE sv.sucursal = s AND sv.activo = true AND eh.activo = true
               )
             ORDER BY s.fechaCreacion DESC, s.id DESC
             """)
@@ -445,10 +431,10 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
             @Param("email") String email);
 
     /**
-     * Pertenencia del empleado asignado a un turno. Consulta la relación actual
-     * (sucursal_empleados) sin filtrar por activo: la baja lógica conserva la
+     * Pertenencia del empleado asignado a un turno. Consulta la relaciÃƒÂ³n actual
+     * (sucursal_empleados) sin filtrar por activo: la baja lÃƒÂ³gica conserva la
      * fila y el detalle del turno debe poder distinguir ese escenario del de
-     * una desvinculación.
+     * una desvinculaciÃƒÂ³n.
      */
     @Query("""
                 SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
