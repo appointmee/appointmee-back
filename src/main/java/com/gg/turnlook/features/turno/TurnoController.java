@@ -45,9 +45,11 @@ public class TurnoController {
 
     @GetMapping("/disponibilidad/empleado/{empleadoId}/servicio/{servicioId}")
     public ResponseEntity<?> verDisponibilidad(@PathVariable("empleadoId") Integer empleadoId,
-                                               @PathVariable("servicioId") Integer servicioId) {
+                                               @PathVariable("servicioId") Integer servicioId,
+                                               @AuthenticationPrincipal String clienteEmail) {
 
-        return ResponseEntity.ok().body(turnoService.verDisponibilidad(empleadoId, servicioId));
+        return ResponseEntity.ok().body(
+                turnoService.verDisponibilidad(empleadoId, servicioId, clienteEmail));
     }
 
 
