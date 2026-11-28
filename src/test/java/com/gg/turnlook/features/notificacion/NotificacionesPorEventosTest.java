@@ -31,6 +31,7 @@ import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleadorRepository
 import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleadorService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoRepository;
@@ -64,8 +65,10 @@ class NotificacionesPorEventosTest {
         ServicioService servicioService = mock(ServicioService.class);
         SucursalService sucursalService = mock(SucursalService.class);
         ReseniaService reseniaService = mock(ReseniaService.class);
+        EmpleadoDiasLaborablesService diasLaborablesService =
+                mock(EmpleadoDiasLaborablesService.class);
         TurnoService service = new TurnoService(turnoRepo, usuarioService, servicioService,
-                sucursalService, reseniaService, eventos);
+                sucursalService, reseniaService, eventos, diasLaborablesService);
 
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario empleado = usuario(2, "empleado@example.com");
@@ -75,6 +78,7 @@ class NotificacionesPorEventosTest {
 
         Servicio servicio = mock(Servicio.class);
         Sucursal sucursal = mock(Sucursal.class);
+        when(servicio.getId()).thenReturn(3);
         when(servicio.getSucursal()).thenReturn(sucursal);
         when(servicio.getDuracion()).thenReturn(30);
         when(sucursal.abreElDia(any())).thenReturn(true);
@@ -84,6 +88,8 @@ class NotificacionesPorEventosTest {
         when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
         when(servicioService.listarServicioPorId(3)).thenReturn(servicio);
         when(sucursalService.enSucursal("empleado@example.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(3, 2)).thenReturn(true);
+        when(diasLaborablesService.trabajaElDia(any(), eq(2), any())).thenReturn(true);
         when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), anyCollection()))
                 .thenReturn(List.of());
 
@@ -103,7 +109,8 @@ class NotificacionesPorEventosTest {
         TurnoRepository turnoRepo = mock(TurnoRepository.class);
         TurnoService service = new TurnoService(turnoRepo, mock(UsuarioService.class),
                 mock(ServicioService.class), mock(SucursalService.class),
-                mock(ReseniaService.class), eventos);
+                mock(ReseniaService.class), eventos,
+                mock(EmpleadoDiasLaborablesService.class));
         Turno turno = turno(1, 2);
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO)))

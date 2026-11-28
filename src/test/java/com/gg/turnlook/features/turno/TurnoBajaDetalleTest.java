@@ -15,6 +15,7 @@ import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.categoria.Categoria;
 import com.gg.turnlook.features.sucursal.categoria.ECategoria;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.dto.TurnoClienteResponseDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
 import com.gg.turnlook.features.usuario.Usuario;
@@ -41,7 +42,8 @@ class TurnoBajaDetalleTest {
         sucursalService = mock(SucursalService.class);
         service = new TurnoService(turnoRepo, mock(UsuarioService.class),
                 mock(ServicioService.class), sucursalService,
-                mock(ReseniaService.class), mock(NotificacionEventosService.class));
+                mock(ReseniaService.class), mock(NotificacionEventosService.class),
+                mock(EmpleadoDiasLaborablesService.class));
 
         sucursal = new Sucursal();
         sucursal.setId(4);
