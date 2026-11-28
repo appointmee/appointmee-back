@@ -2,6 +2,7 @@ package com.gg.turnlook.features.mercadopago.api;
 
 import com.gg.turnlook.features.mercadopago.MercadoPagoProperties;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -11,6 +12,7 @@ public class MercadoPagoRestApi implements MercadoPagoApi {
 
     private final RestClient client;
 
+    @Autowired
     public MercadoPagoRestApi(MercadoPagoProperties properties) {
         this(RestClient.builder().baseUrl(properties.getApiUrl()).build());
     }
