@@ -4,6 +4,8 @@ import com.gg.turnlook.features.servicio.dto.ServicioAsignacionesActualizarDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioCrearDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioModificarDTO;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -104,12 +106,16 @@ public class ServicioController {
         return ResponseEntity.ok().body("Se actualizaron las asignaciones del servicio");
     }
 
+    /// `fecha` es opcional para no romper clientes existentes; cuando se
+    /// envia, ademas se excluyen los empleados que no trabajan ese dia.
     @GetMapping("/{servicioId}/empleados-habilitados")
     public ResponseEntity<?> listarEmpleadosHabilitados(
-            @PathVariable("servicioId") Integer servicioId) {
+            @PathVariable("servicioId") Integer servicioId,
+            @RequestParam(name = "fecha", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
 
         return ResponseEntity.ok().body(
-                servicioService.listarEmpleadosHabilitadosParaReserva(servicioId));
+                servicioService.listarEmpleadosHabilitadosParaReserva(servicioId, fecha));
     }
 
 

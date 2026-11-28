@@ -16,6 +16,7 @@ import com.gg.turnlook.features.servicio.dto.ServicioTurnoResponseDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.dto.DisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoClienteResponseDTO;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
@@ -29,6 +30,7 @@ import com.gg.turnlook.features.usuario.UsuarioService;
 import com.gg.turnlook.features.usuario.dto.UsuarioMiniDTO;
 import com.gg.turnlook.features.usuario.dto.UsuarioResponseDTO;
 import com.gg.turnlook.features.usuario.rol.ERol;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -64,15 +66,17 @@ public class TurnoService {
     private final SucursalService sucursalService;
     private final ReseniaService reseniaService;
     private final NotificacionEventosService notificacionEventosService;
+    private final EmpleadoDiasLaborablesService diasLaborablesService;
 
 
-    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService) {
+    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
         this.servicioService = servicioService;
         this.sucursalService = sucursalService;
         this.reseniaService = reseniaService;
         this.notificacionEventosService = notificacionEventosService;
+        this.diasLaborablesService = diasLaborablesService;
     }
 
 
@@ -111,6 +115,13 @@ public class TurnoService {
 
         if (!servicio.getSucursal().abreElDia(turno.getFechaHora().toLocalDate().getDayOfWeek())) {
             throw new BadRequestException("La sucursal no abre ese dia");
+        }
+
+        // La asignacion al servicio (SCRUM-373) y los dias laborables son dos
+        // condiciones independientes: ambas se exigen solo para reservas nuevas.
+        if (!diasLaborablesService.trabajaElDia(servicio.getSucursal().getId(),
+                empleado.getId(), turno.getFechaHora().toLocalDate().getDayOfWeek())) {
+            throw new BadRequestException("El empleado no trabaja ese dia");
         }
 
         LocalDate dia = turno.getFechaHora().toLocalDate();
@@ -175,6 +186,10 @@ public class TurnoService {
             throw new BadRequestException("El empleado no está habilitado para atender este servicio");
         }
 
+        // Una sola consulta para los 21 dias consultados, no una por dia.
+        Set<DayOfWeek> diasLaborables =
+                diasLaborablesService.diasLaborables(sucursal.getId(), empleado.getId());
+
         LocalDate hoy = LocalDate.now();
         LocalDateTime ahora = LocalDateTime.now();
 
@@ -190,8 +205,9 @@ public class TurnoService {
         for (int i = 0; i < DIAS_DISPONIBILIDAD; i++) {
             LocalDate dia = hoy.plusDays(i);
 
-            // si la sucursal no abre ese dia no hay horarios disponibles
-            if (!sucursal.abreElDia(dia.getDayOfWeek())) {
+            // Sin horarios si la sucursal esta cerrada o el empleado no trabaja ese dia.
+            if (!sucursal.abreElDia(dia.getDayOfWeek())
+                    || !diasLaborables.contains(dia.getDayOfWeek())) {
                 disponibilidad.put(dia, Collections.emptyList());
                 continue;
             }

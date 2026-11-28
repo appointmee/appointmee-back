@@ -11,6 +11,7 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
 import com.gg.turnlook.features.usuario.Usuario;
@@ -18,10 +19,12 @@ import com.gg.turnlook.features.usuario.UsuarioService;
 import com.gg.turnlook.features.usuario.rol.ERol;
 import com.gg.turnlook.features.usuario.rol.Rol;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +34,7 @@ class TurnoAsignacionServicioTest {
     private UsuarioService usuarioService;
     private ServicioService servicioService;
     private SucursalService sucursalService;
+    private EmpleadoDiasLaborablesService diasLaborablesService;
     private TurnoService turnoService;
 
     private Usuario cliente;
@@ -44,8 +48,10 @@ class TurnoAsignacionServicioTest {
         usuarioService = mock(UsuarioService.class);
         servicioService = mock(ServicioService.class);
         sucursalService = mock(SucursalService.class);
+        diasLaborablesService = mock(EmpleadoDiasLaborablesService.class);
         turnoService = new TurnoService(turnoRepo, usuarioService, servicioService, sucursalService,
-                mock(ReseniaService.class), mock(NotificacionEventosService.class));
+                mock(ReseniaService.class), mock(NotificacionEventosService.class),
+                diasLaborablesService);
 
         cliente = usuario(1, "cliente@test.com", true);
         empleado = usuario(2, "empleado@test.com", true);
@@ -100,6 +106,83 @@ class TurnoAsignacionServicioTest {
                 () -> turnoService.verDisponibilidad(2, 100));
         assertTrue(ex.getMessage().toLowerCase().contains("habilitado"));
         verify(turnoRepo, never()).findDisponibilidadPorEmpleado(any(), any(), any(), any());
+    }
+
+    @Test
+    void registrarTurnoRechazaDiaEnQueElEmpleadoNoTrabaja() {
+        TurnoCrearDTO dto = new TurnoCrearDTO();
+        dto.setEmpleadoId(2);
+        dto.setServicioId(100);
+        dto.setFechaHora(proximoLunes(10, 0));
+
+        when(usuarioService.listarUsuarioPorEmail("cliente@test.com")).thenReturn(cliente);
+        when(usuarioService.listarUsuarioPorIdConRoles(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(diasLaborablesService.trabajaElDia(10, 2, DayOfWeek.MONDAY)).thenReturn(false);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> turnoService.registrarTurno(dto, "cliente@test.com"));
+
+        assertTrue(ex.getMessage().toLowerCase().contains("trabaja"), "msg=" + ex.getMessage());
+        verify(turnoRepo, never()).save(any());
+    }
+
+    @Test
+    void registrarTurnoRespetaAsignacionYDiaLaborable() {
+        TurnoCrearDTO dto = new TurnoCrearDTO();
+        dto.setEmpleadoId(2);
+        dto.setServicioId(100);
+        dto.setFechaHora(proximoLunes(10, 0));
+
+        when(usuarioService.listarUsuarioPorEmail("cliente@test.com")).thenReturn(cliente);
+        when(usuarioService.listarUsuarioPorIdConRoles(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(diasLaborablesService.trabajaElDia(10, 2, DayOfWeek.MONDAY)).thenReturn(true);
+        when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), any()))
+                .thenReturn(List.of());
+
+        assertDoesNotThrow(() -> turnoService.registrarTurno(dto, "cliente@test.com"));
+        verify(turnoRepo).save(any(Turno.class));
+    }
+
+    @Test
+    void disponibilidadNoMuestraHorariosEnDiasQueElEmpleadoNoTrabaja() {
+        when(usuarioService.listarUsuarioPorId(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(diasLaborablesService.diasLaborables(10, 2)).thenReturn(Set.of(DayOfWeek.TUESDAY));
+        when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), any()))
+                .thenReturn(List.of());
+
+        var disponibilidad = turnoService.verDisponibilidad(2, 100);
+
+        assertEquals(21, disponibilidad.size());
+        assertTrue(disponibilidad.stream().allMatch(d -> d.getHorarios().isEmpty()));
+    }
+
+    @Test
+    void disponibilidadMuestraHorariosSoloEnDiasLaborablesDelEmpleado() {
+        when(usuarioService.listarUsuarioPorId(2)).thenReturn(empleado);
+        when(servicioService.listarServicioPorId(100)).thenReturn(servicio);
+        when(sucursalService.enSucursal("empleado@test.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(100, 2)).thenReturn(true);
+        when(diasLaborablesService.diasLaborables(10, 2)).thenReturn(Set.of(DayOfWeek.MONDAY));
+        when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), any()))
+                .thenReturn(List.of());
+
+        var disponibilidad = turnoService.verDisponibilidad(2, 100);
+
+        assertTrue(disponibilidad.stream()
+                .filter(d -> d.getFecha().getDayOfWeek() == DayOfWeek.MONDAY)
+                .anyMatch(d -> !d.getHorarios().isEmpty()));
+        assertTrue(disponibilidad.stream()
+                .filter(d -> d.getFecha().getDayOfWeek() != DayOfWeek.MONDAY)
+                .allMatch(d -> d.getHorarios().isEmpty()));
     }
 
     @Test

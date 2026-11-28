@@ -14,9 +14,12 @@ import com.gg.turnlook.features.servicio.dto.EmpleadoAsignacionServicioDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioAsignacionesActualizarDTO;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ class ServicioAsignacionServiceTest {
     private SucursalService sucursalService;
     private UsuarioRepository usuarioRepo;
     private ReseniaService reseniaService;
+    private EmpleadoDiasLaborablesService diasLaborablesService;
     private ServicioService service;
 
     private Sucursal sucursal;
@@ -39,8 +43,9 @@ class ServicioAsignacionServiceTest {
         sucursalService = mock(SucursalService.class);
         usuarioRepo = mock(UsuarioRepository.class);
         reseniaService = mock(ReseniaService.class);
+        diasLaborablesService = mock(EmpleadoDiasLaborablesService.class);
         service = new ServicioService(servicioRepo, sucursalService, mock(ImagenService.class),
-                reseniaService, usuarioRepo, mock(ImagenRepository.class));
+                reseniaService, usuarioRepo, mock(ImagenRepository.class), diasLaborablesService);
 
         empleador = usuario(1, "dueno@test.com", "Dueño", "Uno", true);
         sucursal = new Sucursal();
@@ -137,12 +142,45 @@ class ServicioAsignacionServiceTest {
         when(servicioRepo.findByIdConSucursalYEmpleador(100)).thenReturn(Optional.of(servicio));
         when(servicioRepo.findIdsEmpleadosHabilitadosActivos(100)).thenReturn(List.of(2));
         when(usuarioRepo.findActivosBySucursalId(10)).thenReturn(List.of(empA, empB));
+        when(diasLaborablesService.empleadosConAlgunDia(10, List.of(2))).thenReturn(Set.of(2));
         when(reseniaService.getPuntuacionesEmpleados(anyList(), anyInt())).thenReturn(Map.of());
 
         var res = service.listarEmpleadosHabilitadosParaReserva(100);
 
         assertEquals(1, res.size());
         assertEquals(2, res.get(0).getId());
+    }
+
+    @Test
+    void listarHabilitadosConFechaSoloDevuelveQuienesTrabajanEseDia() {
+        Usuario empA = usuario(2, "a@test.com", "Ana", "A", true);
+        Usuario empB = usuario(3, "b@test.com", "Beto", "B", true);
+        when(servicioRepo.findByIdConSucursalYEmpleador(100)).thenReturn(Optional.of(servicio));
+        when(servicioRepo.findIdsEmpleadosHabilitadosActivos(100)).thenReturn(List.of(2, 3));
+        when(usuarioRepo.findActivosBySucursalId(10)).thenReturn(List.of(empA, empB));
+        when(diasLaborablesService.empleadosQueTrabajanElDia(
+                10, List.of(2, 3), DayOfWeek.MONDAY)).thenReturn(Set.of(3));
+        when(reseniaService.getPuntuacionesEmpleados(anyList(), anyInt())).thenReturn(Map.of());
+
+        var res = service.listarEmpleadosHabilitadosParaReserva(
+                100, LocalDate.of(2026, 11, 30));
+
+        assertEquals(1, res.size());
+        assertEquals(3, res.getFirst().getId());
+    }
+
+    @Test
+    void listarHabilitadosDescartaEmpleadosSinDiasLaborables() {
+        Usuario empA = usuario(2, "a@test.com", "Ana", "A", true);
+        when(servicioRepo.findByIdConSucursalYEmpleador(100)).thenReturn(Optional.of(servicio));
+        when(servicioRepo.findIdsEmpleadosHabilitadosActivos(100)).thenReturn(List.of(2));
+        when(usuarioRepo.findActivosBySucursalId(10)).thenReturn(List.of(empA));
+        when(diasLaborablesService.empleadosConAlgunDia(10, List.of(2))).thenReturn(Set.of());
+
+        var res = service.listarEmpleadosHabilitadosParaReserva(100);
+
+        assertTrue(res.isEmpty());
+        verify(reseniaService, never()).getPuntuacionesEmpleados(anyList(), anyInt());
     }
 
     @Test
