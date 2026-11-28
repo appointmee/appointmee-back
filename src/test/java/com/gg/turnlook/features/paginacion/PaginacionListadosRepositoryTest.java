@@ -102,13 +102,51 @@ class PaginacionListadosRepositoryTest {
         refrescar();
 
         Page<?> primera = turnoRepo.findPageByClienteEmail(
-                cliente.getEmail(), PageRequest.of(0, 10));
+                cliente.getEmail(), null, PageRequest.of(0, 10));
         Page<?> ultima = turnoRepo.findPageByClienteEmail(
-                cliente.getEmail(), PageRequest.of(1, 10));
+                cliente.getEmail(), null, PageRequest.of(1, 10));
 
         assertEquals(10, primera.getContent().size());
         assertEquals(2, ultima.getContent().size());
         assertEquals(12, primera.getTotalElements());
+    }
+
+    @Test
+    void misTurnosFiltradosCuentanSoloLosTurnosDelEstado() {
+        Sucursal sucursal = sucursal("Turnos filtrados");
+        Usuario cliente = guardarUsuario("cliente-filtrado@test.com", true);
+        Servicio servicio = servicio(sucursal);
+        for (int i = 0; i < 12; i++) {
+            guardarTurno(servicio, cliente, null, EstadoTurno.CONFIRMADO,
+                    LocalDateTime.now().minusHours(i));
+        }
+        for (int i = 0; i < 4; i++) {
+            guardarTurno(servicio, cliente, null, EstadoTurno.CANCELADO,
+                    LocalDateTime.now().minusHours(20 + i));
+        }
+        refrescar();
+
+        Page<?> confirmados = turnoRepo.findPageByClienteEmail(
+                cliente.getEmail(), EstadoTurno.CONFIRMADO, PageRequest.of(0, 10));
+        Page<?> confirmadosSegunda = turnoRepo.findPageByClienteEmail(
+                cliente.getEmail(), EstadoTurno.CONFIRMADO, PageRequest.of(1, 10));
+        Page<?> cancelados = turnoRepo.findPageByClienteEmail(
+                cliente.getEmail(), EstadoTurno.CANCELADO, PageRequest.of(0, 10));
+        Page<?> realizados = turnoRepo.findPageByClienteEmail(
+                cliente.getEmail(), EstadoTurno.REALIZADO, PageRequest.of(0, 10));
+        Page<?> todos = turnoRepo.findPageByClienteEmail(
+                cliente.getEmail(), null, PageRequest.of(0, 10));
+
+        assertEquals(10, confirmados.getContent().size());
+        assertEquals(2, confirmadosSegunda.getContent().size());
+        assertEquals(12, confirmados.getTotalElements());
+        assertEquals(2, confirmados.getTotalPages());
+        assertEquals(4, cancelados.getTotalElements());
+        assertEquals(4, cancelados.getContent().size());
+        assertEquals(1, cancelados.getTotalPages());
+        assertEquals(0, realizados.getTotalElements());
+        assertTrue(realizados.getContent().isEmpty());
+        assertEquals(16, todos.getTotalElements());
     }
 
     @Test
@@ -251,7 +289,7 @@ class PaginacionListadosRepositoryTest {
         Page<?> resenias = reseniaRepo.findPageReseniasPorSucursal(
                 sucursal.getId(), PageRequest.of(0, 10));
         Page<?> turnos = turnoRepo.findPageByClienteEmail(
-                "nadie@test.com", PageRequest.of(0, 10));
+                "nadie@test.com", null, PageRequest.of(0, 10));
 
         assertTrue(resenias.getContent().isEmpty());
         assertEquals(0, resenias.getTotalElements());
