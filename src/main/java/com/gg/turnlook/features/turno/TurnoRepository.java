@@ -3,6 +3,7 @@ package com.gg.turnlook.features.turno;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.usuario.Usuario;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
@@ -235,6 +236,26 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     @Query("SELECT t FROM Turno t WHERE t.servicio.sucursal.id = :sucursalId AND t.estado IN :estados")
     List<Turno> findCancelablesPorSucursal(
             @Param("sucursalId") Integer sucursalId,
+            @Param("estados") Collection<EstadoTurno> estados);
+
+    /// Turnos cancelables de una sucursal en una fecha concreta. El rango
+    /// semiabierto mantiene la consulta indexable y evita funciones sobre la
+    /// columna de fecha; las relaciones se cargan para notificar sin N+1.
+    @EntityGraph(attributePaths = {
+            "cliente", "empleado", "empleado.fotoPerfil",
+            "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
+            "resenia"})
+    @Query("""
+            SELECT t FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde
+              AND t.fechaHora < :hasta
+              AND t.estado IN :estados
+            """)
+    List<Turno> findCancelablesPorSucursalYFecha(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
             @Param("estados") Collection<EstadoTurno> estados);
 
     /** Turnos cancelables de un empleado en una sucursal concreta. */
