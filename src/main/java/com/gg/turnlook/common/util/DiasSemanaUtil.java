@@ -4,6 +4,7 @@ package com.gg.turnlook.common.util;
 import com.gg.turnlook.common.exception.BadRequestException;
 
 import java.time.DayOfWeek;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +51,17 @@ public final class DiasSemanaUtil {
             Map.entry("SUNDAY", DayOfWeek.SUNDAY),
             Map.entry("DOMINGO", DayOfWeek.SUNDAY)
     );
+
+
+    /// Abreviaturas usadas en los mensajes de error de asignaciones.
+    private static final Map<DayOfWeek, String> ABREVIATURAS = Map.of(
+            DayOfWeek.MONDAY, "LU",
+            DayOfWeek.TUESDAY, "MA",
+            DayOfWeek.WEDNESDAY, "MI",
+            DayOfWeek.THURSDAY, "JU",
+            DayOfWeek.FRIDAY, "VI",
+            DayOfWeek.SATURDAY, "SA",
+            DayOfWeek.SUNDAY, "DO");
 
 
     private DiasSemanaUtil() {
@@ -159,6 +171,19 @@ public final class DiasSemanaUtil {
                 .filter(dias::contains)
                 .map(DayOfWeek::name)
                 .toList();
+    }
+
+    /// Devuelve las abreviaturas (LU, MA, ...) en orden de lunes a domingo.
+    public static String aAbreviaturas(Collection<DayOfWeek> dias) {
+
+        if (dias == null || dias.isEmpty()) {
+            return "";
+        }
+
+        return ORDEN_SEMANA.stream()
+                .filter(dias::contains)
+                .map(ABREVIATURAS::get)
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
 

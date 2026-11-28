@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +72,33 @@ class TurnoBajaServiceTest {
         assertEquals(EstadoTurno.CANCELADO, confirmado.getEstado());
         verify(turnoRepo).findCancelablesPorSucursal(eq(4), anyCollection());
         verify(turnoRepo, never()).findCancelablesPorEmpleado(eq(9), anyCollection());
+    }
+
+    @Test
+    void cierreExcepcionalCancelaSoloLosTurnosActivosDeEsaSucursalYFecha() {
+        LocalDate fecha = LocalDate.of(2026, 12, 1);
+        Turno pendiente = turno(1, EstadoTurno.PENDIENTE);
+        Turno confirmado = turno(2, EstadoTurno.CONFIRMADO);
+        Turno realizado = turno(3, EstadoTurno.REALIZADO);
+        when(turnoRepo.findCancelablesPorSucursalYFecha(
+                eq(4), eq(fecha.atStartOfDay()), eq(fecha.plusDays(1).atStartOfDay()),
+                anyCollection()))
+                .thenReturn(List.of(pendiente, confirmado));
+
+        int cancelados = service.cancelarPorCierreExcepcional(4, fecha);
+
+        assertEquals(2, cancelados);
+        assertEquals(EstadoTurno.CANCELADO, pendiente.getEstado());
+        assertEquals(EstadoTurno.CANCELADO, confirmado.getEstado());
+        assertEquals(EstadoTurno.REALIZADO, realizado.getEstado());
+        verify(turnoRepo).findCancelablesPorSucursalYFecha(eq(4),
+                eq(fecha.atStartOfDay()), eq(fecha.plusDays(1).atStartOfDay()),
+                argThat((Collection<EstadoTurno> estados) ->
+                        estados.contains(EstadoTurno.PENDIENTE)
+                                && estados.contains(EstadoTurno.CONFIRMADO)
+                                && !estados.contains(EstadoTurno.REALIZADO)));
+        verify(turnoRepo, times(2)).save(any(Turno.class));
+        verify(eventos, times(2)).turnoCancelado(any(Turno.class));
     }
 
     @Test

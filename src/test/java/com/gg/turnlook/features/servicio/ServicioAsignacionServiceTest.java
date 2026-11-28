@@ -14,6 +14,7 @@ import com.gg.turnlook.features.servicio.dto.EmpleadoAsignacionServicioDTO;
 import com.gg.turnlook.features.servicio.dto.ServicioAsignacionesActualizarDTO;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
@@ -31,6 +32,7 @@ class ServicioAsignacionServiceTest {
     private UsuarioRepository usuarioRepo;
     private ReseniaService reseniaService;
     private EmpleadoDiasLaborablesService diasLaborablesService;
+    private CierreExcepcionalService cierreExcepcionalService;
     private ServicioService service;
 
     private Sucursal sucursal;
@@ -44,8 +46,10 @@ class ServicioAsignacionServiceTest {
         usuarioRepo = mock(UsuarioRepository.class);
         reseniaService = mock(ReseniaService.class);
         diasLaborablesService = mock(EmpleadoDiasLaborablesService.class);
+        cierreExcepcionalService = mock(CierreExcepcionalService.class);
         service = new ServicioService(servicioRepo, sucursalService, mock(ImagenService.class),
-                reseniaService, usuarioRepo, mock(ImagenRepository.class), diasLaborablesService);
+                reseniaService, usuarioRepo, mock(ImagenRepository.class), diasLaborablesService,
+                cierreExcepcionalService);
 
         empleador = usuario(1, "dueno@test.com", "Dueño", "Uno", true);
         sucursal = new Sucursal();
@@ -167,6 +171,19 @@ class ServicioAsignacionServiceTest {
 
         assertEquals(1, res.size());
         assertEquals(3, res.getFirst().getId());
+    }
+
+    @Test
+    void listarHabilitadosConFechaCerradaDevuelveNadie() {
+        LocalDate fecha = LocalDate.of(2026, 12, 1);
+        when(servicioRepo.findByIdConSucursalYEmpleador(100)).thenReturn(Optional.of(servicio));
+        when(cierreExcepcionalService.estaCerrado(10, fecha)).thenReturn(true);
+
+        var res = service.listarEmpleadosHabilitadosParaReserva(100, fecha);
+
+        assertTrue(res.isEmpty());
+        verify(servicioRepo, never()).findIdsEmpleadosHabilitadosActivos(100);
+        verify(diasLaborablesService, never()).empleadosQueTrabajanElDia(anyInt(), anyList(), any());
     }
 
     @Test

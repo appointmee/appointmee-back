@@ -74,7 +74,8 @@ class SucursalUbicacionTest {
         rolService = mock(RolService.class);
         service = new SucursalService(sucRepo, catRepo, imagenRepo, usuarioService,
                 imagenService, reseniaService, gestionEmpleadoService, rolService,
-                mock(TurnoBajaService.class));
+                mock(TurnoBajaService.class),
+                mock(com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository.class));
         validator = Validation.buildDefaultValidatorFactory().getValidator();
     }
 

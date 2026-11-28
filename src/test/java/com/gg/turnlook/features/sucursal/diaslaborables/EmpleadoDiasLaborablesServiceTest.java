@@ -115,6 +115,22 @@ class EmpleadoDiasLaborablesServiceTest {
     }
 
     @Test
+    void rechazaDiasQueElEmpleadoYaTrabajaEnOtraSucursal() {
+        EmpleadoDiasLaborables enOtraSucursal = new EmpleadoDiasLaborables(
+                new EmpleadoDiasLaborablesId(20, 2),
+                new HashSet<>(Set.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)));
+        when(repo.findVigentesEnOtrasSucursales(eq(10), anyCollection()))
+                .thenReturn(List.of(enOtraSucursal));
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.actualizar(10, cambios(new EmpleadoDiasLaborablesActualizarDTO(
+                        2, List.of("WEDNESDAY", "MONDAY", "FRIDAY"))), "dueno@test.com"));
+
+        assertEquals("Este empleado ya trabaja en otra sucursal el dia: LU, MI", ex.getMessage());
+        verify(repo, never()).saveAll(any());
+    }
+
+    @Test
     void rechazaEmpleadorAjeno() {
         when(sucursalService.esEmpleadorAca(sucursal, "otro@test.com")).thenReturn(false);
 

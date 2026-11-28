@@ -220,7 +220,8 @@ class PaginacionListadosServiceTest {
         TurnoService service = new TurnoService(
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 mock(SucursalService.class), mock(ReseniaService.class),
-                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class));
+                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
 
         when(repo.findPageByClienteEmail(EMAIL, null, PageRequest.of(1, 10)))
                 .thenReturn(new PageImpl<>(turnos(4), PageRequest.of(1, 10), 14));
@@ -238,7 +239,8 @@ class PaginacionListadosServiceTest {
         TurnoService service = new TurnoService(
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 mock(SucursalService.class), mock(ReseniaService.class),
-                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class));
+                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
 
         when(repo.findPageByClienteEmail(EMAIL, EstadoTurno.CANCELADO, PageRequest.of(0, 10)))
                 .thenReturn(new PageImpl<>(turnos(3), PageRequest.of(0, 10), 3));
@@ -259,7 +261,8 @@ class PaginacionListadosServiceTest {
         TurnoService service = new TurnoService(
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 sucursalService, mock(ReseniaService.class),
-                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class));
+                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(3);
@@ -293,7 +296,8 @@ class PaginacionListadosServiceTest {
         TurnoService service = new TurnoService(
                 repo, mock(UsuarioService.class), mock(ServicioService.class),
                 sucursalService, mock(ReseniaService.class),
-                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class));
+                mock(NotificacionEventosService.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(3);

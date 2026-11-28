@@ -28,7 +28,8 @@ class ServicioEliminacionPermisosTest {
 
     @BeforeEach
     void setUp() {
-        service = new ServicioService(repository, sucursalService, mock(ImagenService.class), mock(ReseniaService.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class), mock(com.gg.turnlook.features.imagen.ImagenRepository.class), mock(EmpleadoDiasLaborablesService.class));
+        service = new ServicioService(repository, sucursalService, mock(ImagenService.class), mock(ReseniaService.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class), mock(com.gg.turnlook.features.imagen.ImagenRepository.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
         when(repository.findById(15)).thenReturn(Optional.of(servicio));
         when(servicio.getSucursal()).thenReturn(sucursal);
         when(sucursal.getEmpleador()).thenReturn(empleador);

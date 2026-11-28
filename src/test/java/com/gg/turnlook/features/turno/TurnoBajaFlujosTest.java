@@ -95,19 +95,27 @@ class TurnoBajaFlujosTest {
         TurnoBajaService bajas = mock(TurnoBajaService.class);
         SucursalRepository sucRepo = mock(SucursalRepository.class);
         UsuarioService usuarioService = mock(UsuarioService.class);
+        com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository diasRepo =
+                mock(com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository.class);
         SucursalService service = new SucursalService(sucRepo,
                 mock(CategoriaRepository.class), mock(ImagenRepository.class),
                 usuarioService, mock(ImagenService.class), mock(ReseniaService.class),
-                mock(GestionEmpleadoService.class), mock(RolService.class), bajas);
+                mock(GestionEmpleadoService.class), mock(RolService.class), bajas, diasRepo);
 
         Sucursal sucursal = sucursal(sucRepo, 4);
         Usuario empleado = usuario(9, "empleado@example.com");
         Set<Usuario> empleados = new HashSet<>(Set.of(empleado));
+        com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborables config =
+                new com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborables(
+                        new com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesId(4, 9),
+                        new HashSet<>());
         when(sucursal.getEmpleados()).thenReturn(empleados);
         when(usuarioService.listarUsuarioPorId(9)).thenReturn(empleado);
+        when(diasRepo.findConfiguracion(4, 9)).thenReturn(Optional.of(config));
 
         service.eliminarEmpleado(4, 9, "empleador@example.com");
 
+        verify(diasRepo).delete(config);
         verify(bajas).cancelarPorDesvinculacion(9, 4);
     }
 
@@ -136,7 +144,8 @@ class TurnoBajaFlujosTest {
         return new SucursalService(sucRepo, mock(CategoriaRepository.class),
                 mock(ImagenRepository.class), mock(UsuarioService.class),
                 mock(ImagenService.class), mock(ReseniaService.class),
-                mock(GestionEmpleadoService.class), mock(RolService.class), bajas);
+                mock(GestionEmpleadoService.class), mock(RolService.class), bajas,
+                mock(com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository.class));
     }
 
     private Sucursal sucursal(SucursalRepository sucRepo, Integer id) {
