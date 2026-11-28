@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.turno;
 
+import com.gg.turnlook.auth.BloqueoUsuario;
 import com.gg.turnlook.common.dto.PaginaDTO;
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.ConflictException;
@@ -59,6 +60,9 @@ public class TurnoService {
     // Ventana de reservas: dias hacia adelante y granularidad de los slots.
     private static final int DIAS_DISPONIBILIDAD = 21;
     private static final int INTERVALO_MINUTOS = 30;
+    private static final int MINUTOS_SEPARACION_CLIENTE = 30;
+    private static final List<EstadoTurno> ESTADOS_BLOQUEANTES_CLIENTE =
+            List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
 
 
     private final TurnoRepository turnoRepo;
@@ -69,9 +73,10 @@ public class TurnoService {
     private final NotificacionEventosService notificacionEventosService;
     private final EmpleadoDiasLaborablesService diasLaborablesService;
     private final CierreExcepcionalService cierreExcepcionalService;
+    private final BloqueoUsuario bloqueoUsuario;
 
 
-    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService) {
+    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
         this.servicioService = servicioService;
@@ -80,12 +85,14 @@ public class TurnoService {
         this.notificacionEventosService = notificacionEventosService;
         this.diasLaborablesService = diasLaborablesService;
         this.cierreExcepcionalService = cierreExcepcionalService;
+        this.bloqueoUsuario = bloqueoUsuario;
     }
 
 
     /// METODOS
 
 
+    @Transactional
     public void registrarTurno(TurnoCrearDTO turno, String clienteEmail) {
 
         if (!turno.getFechaHora().isAfter(LocalDateTime.now())) {
@@ -99,6 +106,8 @@ public class TurnoService {
         }
 
         Usuario cliente = usuarioService.listarUsuarioPorEmail(clienteEmail);
+        bloqueoUsuario.bloquear(cliente.getId());
+
         Servicio servicio = servicioService.listarServicioPorId(turno.getServicioId());
 
         validarHorarioReserva(turno.getFechaHora(), servicio);
@@ -119,6 +128,8 @@ public class TurnoService {
         if (!servicio.getSucursal().abreElDia(turno.getFechaHora().toLocalDate().getDayOfWeek())) {
             throw new BadRequestException("La sucursal no abre ese dia");
         }
+
+        validarSeparacionMinimaCliente(cliente.getId(), turno.getFechaHora(), servicio.getDuracion(), null);
 
         // El cierre excepcional prevalece sobre apertura, dias laborables y
         // asignaciones: ni una llamada directa al backend puede crear el turno.
@@ -183,6 +194,10 @@ public class TurnoService {
 
 
     public List<DisponibilidadDTO> verDisponibilidad(Integer empleadoId, Integer servicioId) {
+        return verDisponibilidad(empleadoId, servicioId, null);
+    }
+
+    public List<DisponibilidadDTO> verDisponibilidad(Integer empleadoId, Integer servicioId, String clienteEmail) {
 
         Usuario empleado = usuarioService.listarUsuarioPorId(empleadoId);
         Servicio servicio = servicioService.listarServicioPorId(servicioId);
@@ -196,7 +211,6 @@ public class TurnoService {
             throw new BadRequestException("El empleado no está habilitado para atender este servicio");
         }
 
-        // Una sola consulta para los 21 dias consultados, no una por dia.
         Set<DayOfWeek> diasLaborables =
                 diasLaborablesService.diasLaborables(sucursal.getId(), empleado.getId());
 
@@ -212,6 +226,9 @@ public class TurnoService {
                 List.of(EstadoTurno.CANCELADO, EstadoTurno.PAGO_RECHAZADO));
         Map<LocalDate, List<TurnoDisponibilidadDTO>> turnosPorDia = turnos.stream()
                 .collect(Collectors.groupingBy(t -> t.getFechaHora().toLocalDate()));
+
+        List<TurnoDisponibilidadDTO> turnosBloqueantesCliente =
+                listarTurnosBloqueantesCliente(clienteEmail);
 
         Map<LocalDate, List<LocalTime>> disponibilidad = new LinkedHashMap<>();
         for (int i = 0; i < DIAS_DISPONIBILIDAD; i++) {
@@ -240,7 +257,11 @@ public class TurnoService {
                     continue;
                 }
 
-                if (estaDisponible(inicioNuevo, servicio.getDuracion(), turnosDia)) {
+                boolean disponible = estaDisponible(inicioNuevo, servicio.getDuracion(), turnosDia);
+                if (disponible && !turnosBloqueantesCliente.isEmpty()) {
+                    disponible = respetaSeparacionMinimaCliente(turnosBloqueantesCliente, inicioNuevo, inicioNuevo.plusMinutes(servicio.getDuracion()));
+                }
+                if (disponible) {
                     horariosDisponibles.add(apertura);
                 }
 
@@ -599,7 +620,36 @@ public class TurnoService {
                 .orElseThrow(() -> new NotFoundException("No se encontró el turno"));
     }
 
+
+    private void validarSeparacionMinimaCliente(Integer clienteId, LocalDateTime inicioNuevo,
+                                                Integer duracionNuevo, Integer turnoIdExcluir) {
+        if (clienteId == null) return;
+        LocalDateTime finNuevo = inicioNuevo.plusMinutes(duracionNuevo);
+        List<TurnoDisponibilidadDTO> bloqueantes = turnoRepo.findBloqueantesPorCliente(
+                clienteId, ESTADOS_BLOQUEANTES_CLIENTE);
+        boolean conflicto = bloqueantes.stream().anyMatch(t -> seSuperponeConSeparacion(inicioNuevo, finNuevo, t.getFechaHora(), t.getFechaHora().plusMinutes(t.getDuracionServicio())));
+        if (conflicto) {
+            throw new ConflictException(
+                    "No podés reservar este turno porque debés tener al menos 30 minutos libres entre tus turnos");
+        }
+    }
+
+    private List<TurnoDisponibilidadDTO> listarTurnosBloqueantesCliente(String clienteEmail) {
+        if (clienteEmail == null || clienteEmail.isBlank() || "anonymousUser".equals(clienteEmail)) {
+            return Collections.emptyList();
+        }
+        Usuario cliente = usuarioService.listarUsuarioPorEmail(clienteEmail);
+        return turnoRepo.findBloqueantesPorCliente(cliente.getId(), ESTADOS_BLOQUEANTES_CLIENTE);
+    }
+
+    private boolean respetaSeparacionMinimaCliente(List<TurnoDisponibilidadDTO> turnosCliente,
+                                                   LocalDateTime inicioNuevo, LocalDateTime finNuevo) {
+        return turnosCliente.stream().noneMatch(t -> seSuperponeConSeparacion(inicioNuevo, finNuevo, t.getFechaHora(), t.getFechaHora().plusMinutes(t.getDuracionServicio())));
+    }
+
+    private boolean seSuperponeConSeparacion(LocalDateTime inicioNuevo, LocalDateTime finNuevo,
+                                             LocalDateTime inicioExistente, LocalDateTime finExistente) {
+        return inicioNuevo.isBefore(finExistente.plusMinutes(MINUTOS_SEPARACION_CLIENTE))
+                && finNuevo.plusMinutes(MINUTOS_SEPARACION_CLIENTE).isAfter(inicioExistente);
+    }
 }
-
-
-

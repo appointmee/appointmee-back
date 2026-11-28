@@ -62,7 +62,7 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                                           @Param("fechaLimite") LocalDateTime fechaLimite);
 
 
-    // Consulta anterior a la optimización. Reemplazada por findDisponibilidadPorEmpleado.
+    // Consulta anterior a la optimizaci├│n. Reemplazada por findDisponibilidadPorEmpleado.
     // List<Turno> findByEmpleadoAndFechaHoraBetweenAndEstadoNot(Usuario empleado,
     //                                               LocalDateTime inicioDia, LocalDateTime finDia,
     //                                                           EstadoTurno estadoTurno);
@@ -83,8 +83,23 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("finDia") LocalDateTime finDia,
             @Param("estadosExcluidos") Collection<EstadoTurno> estadosExcluidos);
 
+    /**
+     * Turnos del cliente que pueden bloquear nuevas reservas por la regla de
+     * separación mínima global de 30 minutos (SCRUM-376).
+     */
+    @Query("""
+                SELECT new com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO(
+                    t.fechaHora, t.servicio.duracion)
+                FROM Turno t
+                WHERE t.cliente.id = :clienteId
+                    AND t.estado IN :estados
+            """)
+    List<TurnoDisponibilidadDTO> findBloqueantesPorCliente(
+            @Param("clienteId") Integer clienteId,
+            @Param("estados") Collection<EstadoTurno> estados);
 
-    // Consulta anterior a la optimización. Reemplazada por findMiniByServicioSucursalIdAndEstado.
+
+    // Consulta anterior a la optimizaci├│n. Reemplazada por findMiniByServicioSucursalIdAndEstado.
     // List<Turno> findByServicioSucursalIdAndEstado(Integer sucursalId, EstadoTurno estadoTurno);
 
     @Query("""
@@ -121,7 +136,7 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             Pageable pageable);
 
 
-    // Consulta anterior a la optimización. Reemplazada por findMiniByClienteEmail.
+    // Consulta anterior a la optimizaci├│n. Reemplazada por findMiniByClienteEmail.
     // List<Turno> findByClienteEmail(String clienteEmail);
 
     @Query("""
@@ -156,7 +171,7 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             Pageable pageable);
 
 
-    // Consulta anterior a la optimización. Reemplazada por
+    // Consulta anterior a la optimizaci├│n. Reemplazada por
     // findMiniByEmpleadoEmailAndServicioSucursalIdAndEstado.
     // List<Turno> findByEmpleadoEmailAndServicioSucursalIdAndEstado(
     //         String empleadoEmail, Integer sucursalId, EstadoTurno estadoTurno);
@@ -217,7 +232,7 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     /**
      * Turnos cancelables de un empleado. Las relaciones se cargan junto con el
      * turno para poder avisar a las partes sin acceder a lazy loading fuera de
-     * la transacción que realiza la baja.
+     * la transacci├│n que realiza la baja.
      */
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
