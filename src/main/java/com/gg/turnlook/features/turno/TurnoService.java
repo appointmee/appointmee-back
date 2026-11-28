@@ -429,11 +429,11 @@ public class TurnoService {
                 PageRequest.of(0, LIMITE_TURNOS_CLIENTE));
     }
 
-    /** Mis turnos: 10 por pagina, orden actual y total en la base. */
+    /** Mis turnos: 10 por pagina, filtro opcional en base y total coherente con el filtro. */
     public PaginaDTO<TurnoMiniDTO> listarTurnosPorClientePaginado(
-            String clienteEmail, String pagina) {
+            String clienteEmail, EstadoTurno estadoTurno, String pagina) {
 
-        return pagina(turnoRepo.findPageByClienteEmail(clienteEmail,
+        return pagina(turnoRepo.findPageByClienteEmail(clienteEmail, estadoTurno,
                 PageRequest.of(PaginacionUtil.pagina(pagina), PaginacionUtil.TAMANO_PAGINA)));
     }
 

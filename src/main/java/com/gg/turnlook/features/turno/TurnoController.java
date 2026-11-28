@@ -140,15 +140,16 @@ public class TurnoController {
         return ResponseEntity.ok().body(turnoService.listarTurnosPorCliente(clienteEmail));
     }
 
-    /** Mis turnos paginados: 10 por pagina, conservando el orden actual. */
+    /** Mis turnos paginados: 10 por pagina, filtro opcional y orden actual. */
     @PreAuthorize("hasRole('CLIENTE')")
     @GetMapping("/propios/paginado")
     public ResponseEntity<?> listarTurnosPropiosPaginados(
             @AuthenticationPrincipal String clienteEmail,
-            @RequestParam(name = "page", defaultValue = "0") String page) {
+            @RequestParam(name = "page", defaultValue = "0") String page,
+            @RequestParam(name = "estadoTurno", required = false) EstadoTurno estadoTurno) {
 
         return ResponseEntity.ok().body(
-                turnoService.listarTurnosPorClientePaginado(clienteEmail, page));
+                turnoService.listarTurnosPorClientePaginado(clienteEmail, estadoTurno, page));
     }
 
 

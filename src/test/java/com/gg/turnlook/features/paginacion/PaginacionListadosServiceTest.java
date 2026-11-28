@@ -221,14 +221,34 @@ class PaginacionListadosServiceTest {
                 mock(SucursalService.class), mock(ReseniaService.class),
                 mock(NotificacionEventosService.class));
 
-        when(repo.findPageByClienteEmail(EMAIL, PageRequest.of(1, 10)))
+        when(repo.findPageByClienteEmail(EMAIL, null, PageRequest.of(1, 10)))
                 .thenReturn(new PageImpl<>(turnos(4), PageRequest.of(1, 10), 14));
 
-        PaginaDTO<TurnoMiniDTO> pagina = service.listarTurnosPorClientePaginado(EMAIL, "1");
+        PaginaDTO<TurnoMiniDTO> pagina = service.listarTurnosPorClientePaginado(EMAIL, null, "1");
         assertEquals(14, pagina.getTotalElements());
         assertEquals(2, pagina.getTotalPages());
         assertEquals(1, pagina.getNumber());
         assertEquals(10, pagina.getSize());
+    }
+
+    @Test
+    void misTurnosFiltradosPasanElEstadoAlRepositorio() {
+        TurnoRepository repo = mock(TurnoRepository.class);
+        TurnoService service = new TurnoService(
+                repo, mock(UsuarioService.class), mock(ServicioService.class),
+                mock(SucursalService.class), mock(ReseniaService.class),
+                mock(NotificacionEventosService.class));
+
+        when(repo.findPageByClienteEmail(EMAIL, EstadoTurno.CANCELADO, PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(turnos(3), PageRequest.of(0, 10), 3));
+
+        PaginaDTO<TurnoMiniDTO> pagina = service.listarTurnosPorClientePaginado(
+                EMAIL, EstadoTurno.CANCELADO, "0");
+
+        assertEquals(3, pagina.getTotalElements());
+        assertEquals(1, pagina.getTotalPages());
+        verify(repo).findPageByClienteEmail(
+                EMAIL, EstadoTurno.CANCELADO, PageRequest.of(0, 10));
     }
 
     @Test

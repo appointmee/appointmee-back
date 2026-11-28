@@ -141,14 +141,17 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                 FROM Turno t
                 LEFT JOIN t.resenia r
                 WHERE t.cliente.email = :clienteEmail
+                    AND (:estadoTurno IS NULL OR t.estado = :estadoTurno)
                 ORDER BY t.fechaHora DESC, t.id DESC
             """,
             countQuery = """
                 SELECT COUNT(t) FROM Turno t
                 WHERE t.cliente.email = :clienteEmail
+                    AND (:estadoTurno IS NULL OR t.estado = :estadoTurno)
             """)
     Page<TurnoMiniDTO> findPageByClienteEmail(
             @Param("clienteEmail") String clienteEmail,
+            @Param("estadoTurno") EstadoTurno estadoTurno,
             Pageable pageable);
 
 
