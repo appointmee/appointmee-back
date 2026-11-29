@@ -560,7 +560,27 @@ public class TurnoService {
         if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
             throw new ForbiddenException("No tenes permisos");
         }
-        return turnoRepo.findDiasConTurnoSucursal(sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+
+        // Debe coincidir con lo que la agenda diaria puede mostrar: solo turnos
+        // de empleados activos que trabajan ese día. Si no, el calendario
+        // habilita fechas cuya agenda sale vacía.
+        Set<Integer> idsActivos = usuarioRepository.findActivosBySucursalId(sucursalId).stream()
+                .map(Usuario::getId)
+                .collect(Collectors.toSet());
+        Map<DayOfWeek, Set<Integer>> trabajanPorDia = new EnumMap<>(DayOfWeek.class);
+        Set<java.time.LocalDate> fechasConTurno = new TreeSet<>();
+        List<TurnoAgendaDTO> turnos = turnoRepo.findAgendaSucursalPorDia(
+                sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+        for (TurnoAgendaDTO turno : turnos) {
+            Integer empleadoId = turno.getEmpleadoId();
+            if (empleadoId == null || !idsActivos.contains(empleadoId)) continue;
+            java.time.LocalDate fecha = turno.getFechaHora().toLocalDate();
+            DayOfWeek dia = fecha.getDayOfWeek();
+            Set<Integer> trabajan = trabajanPorDia.computeIfAbsent(dia,
+                    d -> diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, d));
+            if (trabajan.contains(empleadoId)) fechasConTurno.add(fecha);
+        }
+        return new ArrayList<>(fechasConTurno);
     }
 
     /** Agenda diaria de sucursal + empleados que trabajan ese dia (para columnas). */
