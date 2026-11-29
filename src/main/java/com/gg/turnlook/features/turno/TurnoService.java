@@ -42,6 +42,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -493,6 +494,37 @@ public class TurnoService {
                 PageRequest.of(0, LIMITE_TURNOS_CLIENTE));
     }
 
+    private static final Function<Turno, Integer> GRUPO_CLIENTE =
+            t -> t.getCliente() == null ? null : t.getCliente().getId();
+    private static final Function<Turno, Integer> GRUPO_EMPLEADO =
+            t -> t.getEmpleado() == null ? null : t.getEmpleado().getId();
+
+    /**
+     * Aplica la regla de superposición antes de construir la respuesta: se filtra por
+     * cliente o empleado según el contexto y solo después se mapea al DTO de agenda.
+     * El contrato JSON no cambia: fechaReserva no se expone.
+     */
+    private List<TurnoAgendaDTO> agendaVisible(
+            List<Turno> turnos, Function<Turno, Integer> grupo) {
+        return FiltroTurnosSuperpuestos.conservarVisibles(turnos, grupo).stream()
+                .map(this::aTurnoAgendaDTO)
+                .toList();
+    }
+
+    private TurnoAgendaDTO aTurnoAgendaDTO(Turno t) {
+        return new TurnoAgendaDTO(
+                t.getId(),
+                t.getServicio().getNombre(),
+                t.getServicio().getDuracion(),
+                t.getFechaHora(),
+                t.getEstado(),
+                t.getEmpleado().getNombre(),
+                t.getEmpleado().getApellido(),
+                t.getEmpleado().getId(),
+                t.getCliente().getNombre(),
+                t.getCliente().getApellido());
+    }
+
     /** Agenda diaria para cliente (solo turnos del cliente en el dia, filtro por estado). */
     public List<TurnoAgendaDTO> listarAgendaClientePorDia(
             String clienteEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
@@ -500,7 +532,9 @@ public class TurnoService {
         if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
-        return turnoRepo.findAgendaClientePorDia(clienteEmail, desde, hasta, estadoTurno);
+        return agendaVisible(
+                turnoRepo.findAgendaClientePorDia(clienteEmail, desde, hasta, estadoTurno),
+                GRUPO_CLIENTE);
     }
 
     public List<java.time.LocalDate> listarDiasConTurnoCliente(
@@ -522,7 +556,9 @@ public class TurnoService {
         }
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
-        return turnoRepo.findAgendaEmpleadoSucursalPorDia(empleadoEmail, sucursalId, desde, hasta, estadoTurno);
+        return agendaVisible(
+                turnoRepo.findAgendaEmpleadoSucursalPorDia(empleadoEmail, sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
     }
 
     public List<java.time.LocalDate> listarDiasConTurnoEmpleadoSucursal(
@@ -548,7 +584,9 @@ public class TurnoService {
         }
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
-        return turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno);
+        return agendaVisible(
+                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
     }
 
     public List<java.time.LocalDate> listarDiasConTurnoSucursal(
@@ -569,10 +607,12 @@ public class TurnoService {
                 .collect(Collectors.toSet());
         Map<DayOfWeek, Set<Integer>> trabajanPorDia = new EnumMap<>(DayOfWeek.class);
         Set<java.time.LocalDate> fechasConTurno = new TreeSet<>();
-        List<TurnoAgendaDTO> turnos = turnoRepo.findAgendaSucursalPorDia(
-                sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
-        for (TurnoAgendaDTO turno : turnos) {
-            Integer empleadoId = turno.getEmpleadoId();
+        List<Turno> turnos = FiltroTurnosSuperpuestos.conservarVisibles(
+                turnoRepo.findAgendaSucursalPorDia(
+                        sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno),
+                GRUPO_EMPLEADO);
+        for (Turno turno : turnos) {
+            Integer empleadoId = turno.getEmpleado() == null ? null : turno.getEmpleado().getId();
             if (empleadoId == null || !idsActivos.contains(empleadoId)) continue;
             java.time.LocalDate fecha = turno.getFechaHora().toLocalDate();
             DayOfWeek dia = fecha.getDayOfWeek();
@@ -594,7 +634,9 @@ public class TurnoService {
         }
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
-        List<TurnoAgendaDTO> turnos = turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno);
+        List<TurnoAgendaDTO> turnos = agendaVisible(
+                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
         java.time.DayOfWeek dow = fecha.getDayOfWeek();
         List<Usuario> activos = usuarioRepository.findActivosBySucursalId(sucursalId);
         Set<Integer> idsActivos = activos.stream().map(u -> u.getId()).collect(Collectors.toSet());

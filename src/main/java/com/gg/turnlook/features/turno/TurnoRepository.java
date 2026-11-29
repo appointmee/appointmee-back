@@ -1,6 +1,5 @@
 package com.gg.turnlook.features.turno;
 
-import com.gg.turnlook.features.turno.dto.TurnoAgendaDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.usuario.Usuario;
@@ -184,19 +183,16 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("estadoTurno") EstadoTurno estadoTurno,
             Pageable pageable);
 
-    // Agenda por día (cliente)
+    // Agenda por día (cliente). Se devuelven entidades para filtrar por fechaReserva en el servicio.
+    @EntityGraph(attributePaths = {"cliente", "empleado", "servicio"})
     @Query("""
-            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
-                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
-                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
-                t.cliente.nombre, t.cliente.apellido)
-            FROM Turno t
+            SELECT t FROM Turno t
             WHERE t.cliente.email = :clienteEmail
               AND t.fechaHora >= :desde AND t.fechaHora < :hasta
               AND t.estado = :estadoTurno
             ORDER BY t.fechaHora ASC
             """)
-    List<TurnoAgendaDTO> findAgendaClientePorDia(
+    List<Turno> findAgendaClientePorDia(
             @Param("clienteEmail") String clienteEmail,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
@@ -216,20 +212,17 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hasta") LocalDateTime hasta,
             @Param("estadoTurno") EstadoTurno estadoTurno);
 
-    // Agenda por día (empleado en sucursal)
+    // Agenda por día (empleado en sucursal).
+    @EntityGraph(attributePaths = {"cliente", "empleado", "servicio"})
     @Query("""
-            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
-                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
-                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
-                t.cliente.nombre, t.cliente.apellido)
-            FROM Turno t
+            SELECT t FROM Turno t
             WHERE t.empleado.email = :empleadoEmail
               AND t.servicio.sucursal.id = :sucursalId
               AND t.fechaHora >= :desde AND t.fechaHora < :hasta
               AND t.estado = :estadoTurno
             ORDER BY t.fechaHora ASC
             """)
-    List<TurnoAgendaDTO> findAgendaEmpleadoSucursalPorDia(
+    List<Turno> findAgendaEmpleadoSucursalPorDia(
             @Param("empleadoEmail") String empleadoEmail,
             @Param("sucursalId") Integer sucursalId,
             @Param("desde") LocalDateTime desde,
@@ -252,19 +245,16 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hasta") LocalDateTime hasta,
             @Param("estadoTurno") EstadoTurno estadoTurno);
 
-    // Agenda por día (sucursal - empleador)
+    // Agenda por día (sucursal - empleador).
+    @EntityGraph(attributePaths = {"cliente", "empleado", "servicio"})
     @Query("""
-            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
-                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
-                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
-                t.cliente.nombre, t.cliente.apellido)
-            FROM Turno t
+            SELECT t FROM Turno t
             WHERE t.servicio.sucursal.id = :sucursalId
               AND t.fechaHora >= :desde AND t.fechaHora < :hasta
               AND t.estado = :estadoTurno
             ORDER BY t.fechaHora ASC, t.empleado.id ASC
             """)
-    List<TurnoAgendaDTO> findAgendaSucursalPorDia(
+    List<Turno> findAgendaSucursalPorDia(
             @Param("sucursalId") Integer sucursalId,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
