@@ -40,6 +40,7 @@ class TurnoAsignacionServicioTest {
     private SucursalService sucursalService;
     private EmpleadoDiasLaborablesService diasLaborablesService;
     private CierreExcepcionalService cierreExcepcionalService;
+    private com.gg.turnlook.features.usuario.UsuarioRepository usuarioRepository;
     private TurnoService turnoService;
 
     private Usuario cliente;
@@ -56,9 +57,10 @@ class TurnoAsignacionServicioTest {
         sucursalService = mock(SucursalService.class);
         diasLaborablesService = mock(EmpleadoDiasLaborablesService.class);
         cierreExcepcionalService = mock(CierreExcepcionalService.class);
+        usuarioRepository = mock(com.gg.turnlook.features.usuario.UsuarioRepository.class);
         turnoService = new TurnoService(turnoRepo, usuarioService, servicioService, sucursalService,
                 mock(ReseniaService.class), mock(NotificacionEventosService.class),
-                diasLaborablesService, cierreExcepcionalService, bloqueoUsuario);
+                diasLaborablesService, cierreExcepcionalService, bloqueoUsuario, usuarioRepository);
 
         cliente = usuario(1, "cliente@test.com", true);
         empleado = usuario(2, "empleado@test.com", true);

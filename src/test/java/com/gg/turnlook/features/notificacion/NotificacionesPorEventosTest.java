@@ -70,7 +70,7 @@ class NotificacionesPorEventosTest {
                 mock(EmpleadoDiasLaborablesService.class);
         TurnoService service = new TurnoService(turnoRepo, usuarioService, servicioService,
                 sucursalService, reseniaService, eventos, diasLaborablesService,
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class));
 
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario empleado = usuario(2, "empleado@example.com");
@@ -113,7 +113,7 @@ class NotificacionesPorEventosTest {
                 mock(ServicioService.class), mock(SucursalService.class),
                 mock(ReseniaService.class), eventos,
                 mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class));
         Turno turno = turno(1, 2);
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO)))
