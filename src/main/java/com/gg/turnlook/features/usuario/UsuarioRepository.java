@@ -70,6 +70,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario,Integer> {
             """)
     List<Usuario> findActivosBySucursalId(@Param("sucursalId") Integer sucursalId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"roles", "fotoPerfil"})
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from Usuario u where u.id = :id")
     Optional<Usuario> bloquearPorId(Integer id);

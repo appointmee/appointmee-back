@@ -62,7 +62,7 @@ public class Usuario {
     private Imagen fotoPerfil;
 
 
-    @ManyToMany()
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "usuario_roles",
             joinColumns = @JoinColumn(name = "usuario_id"),
