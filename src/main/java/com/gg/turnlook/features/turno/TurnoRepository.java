@@ -1,9 +1,9 @@
 package com.gg.turnlook.features.turno;
 
+import com.gg.turnlook.features.turno.dto.TurnoAgendaDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.usuario.Usuario;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
@@ -15,7 +15,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
 
 public interface TurnoRepository extends JpaRepository<Turno, Integer> {
 
@@ -45,11 +44,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                              @Param("estadosActuales") Collection<EstadoTurno> estadosActuales,
                              @Param("nuevoEstado") EstadoTurno nuevoEstado);
 
-
-    // Recupera de forma eficiente los turnos PENDIENTE cuya ultima modificacion
-    // de estado (o fecha de creacion si no tiene) es anterior o igual al limite.
-    // Las relaciones que necesita NotificacionEventosService.turnoCancelado se
-    // cargan en la misma consulta para evitar consultas lazy por turno cancelado.
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador"})
@@ -57,23 +51,12 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     List<Turno> findPendientesVencidos(@Param("estado") EstadoTurno estado,
                                        @Param("fechaLimite") LocalDateTime fechaLimite);
 
-
-    // Cancelacion masiva condicional: solo afecta turnos que sigan PENDIENTE y
-    // vencidos al momento de ejecutar la actualizacion.
     @Modifying
     @Query("update Turno t set t.estado = :nuevoEstado, t.fechaModificacionEstado = CURRENT_TIMESTAMP where t.estado = :estadoActual and COALESCE(t.fechaModificacionEstado, t.fechaReserva) <= :fechaLimite")
     int cancelarTurnosPendientesVencidos(@Param("estadoActual") EstadoTurno estadoActual,
                                           @Param("nuevoEstado") EstadoTurno nuevoEstado,
                                           @Param("fechaLimite") LocalDateTime fechaLimite);
 
-
-    // Consulta anterior a la optimizaci├│n. Reemplazada por findDisponibilidadPorEmpleado.
-    // List<Turno> findByEmpleadoAndFechaHoraBetweenAndEstadoNot(Usuario empleado,
-    //                                               LocalDateTime inicioDia, LocalDateTime finDia,
-    //                                                           EstadoTurno estadoTurno);
-
-    // Trae solamente la fecha y la duracion del servicio. Antes se cargaba el turno
-    // completo y, por cada uno, se accedia de forma lazy a su servicio.
     @Query("""
                 SELECT new com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO(
                     t.fechaHora, t.servicio.duracion)
@@ -88,10 +71,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("finDia") LocalDateTime finDia,
             @Param("estadosExcluidos") Collection<EstadoTurno> estadosExcluidos);
 
-    /**
-     * Turnos del cliente que pueden bloquear nuevas reservas por la regla de
-     * separación mínima global de 30 minutos (SCRUM-376).
-     */
     @Query("""
                 SELECT new com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO(
                     t.fechaHora, t.servicio.duracion)
@@ -102,10 +81,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     List<TurnoDisponibilidadDTO> findBloqueantesPorCliente(
             @Param("clienteId") Integer clienteId,
             @Param("estados") Collection<EstadoTurno> estados);
-
-
-    // Consulta anterior a la optimizaci├│n. Reemplazada por findMiniByServicioSucursalIdAndEstado.
-    // List<Turno> findByServicioSucursalIdAndEstado(Integer sucursalId, EstadoTurno estadoTurno);
 
     @Query("""
                 SELECT new com.gg.turnlook.features.turno.dto.TurnoMiniDTO(
@@ -140,10 +115,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("estadoTurno") EstadoTurno estadoTurno,
             Pageable pageable);
 
-
-    // Consulta anterior a la optimizaci├│n. Reemplazada por findMiniByClienteEmail.
-    // List<Turno> findByClienteEmail(String clienteEmail);
-
     @Query("""
                 SELECT new com.gg.turnlook.features.turno.dto.TurnoMiniDTO(
                     t.id, t.servicio.nombre, t.fechaHora, t.estado, r.puntuacion)
@@ -174,12 +145,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("clienteEmail") String clienteEmail,
             @Param("estadoTurno") EstadoTurno estadoTurno,
             Pageable pageable);
-
-
-    // Consulta anterior a la optimizaci├│n. Reemplazada por
-    // findMiniByEmpleadoEmailAndServicioSucursalIdAndEstado.
-    // List<Turno> findByEmpleadoEmailAndServicioSucursalIdAndEstado(
-    //         String empleadoEmail, Integer sucursalId, EstadoTurno estadoTurno);
 
     @Query("""
                 SELECT new com.gg.turnlook.features.turno.dto.TurnoMiniDTO(
@@ -219,9 +184,62 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("estadoTurno") EstadoTurno estadoTurno,
             Pageable pageable);
 
+    // Agenda por día (cliente)
+    @Query("""
+            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
+                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
+                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
+                t.cliente.nombre, t.cliente.apellido)
+            FROM Turno t
+            WHERE t.cliente.email = :clienteEmail
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY t.fechaHora ASC
+            """)
+    List<TurnoAgendaDTO> findAgendaClientePorDia(
+            @Param("clienteEmail") String clienteEmail,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
 
-    // Carga en una sola query las relaciones que usan los detalles y las
-    // validaciones de cancelacion/finalizacion/resenia.
+    // Agenda por día (empleado en sucursal)
+    @Query("""
+            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
+                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
+                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
+                t.cliente.nombre, t.cliente.apellido)
+            FROM Turno t
+            WHERE t.empleado.email = :empleadoEmail
+              AND t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY t.fechaHora ASC
+            """)
+    List<TurnoAgendaDTO> findAgendaEmpleadoSucursalPorDia(
+            @Param("empleadoEmail") String empleadoEmail,
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    // Agenda por día (sucursal - empleador)
+    @Query("""
+            SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
+                t.id, t.servicio.nombre, t.servicio.duracion, t.fechaHora, t.estado,
+                t.empleado.nombre, t.empleado.apellido, t.empleado.id,
+                t.cliente.nombre, t.cliente.apellido)
+            FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY t.fechaHora ASC, t.empleado.id ASC
+            """)
+    List<TurnoAgendaDTO> findAgendaSucursalPorDia(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
@@ -229,16 +247,9 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     @Query("SELECT t FROM Turno t WHERE t.id = :id")
     Optional<Turno> findByIdConDetalles(@Param("id") Integer id);
 
-
-    // Los webhooks solo necesitan el estado; evita cargar la entidad completa.
     @Query("SELECT t.estado FROM Turno t WHERE t.id = :id")
     Optional<EstadoTurno> findEstadoById(@Param("id") Integer id);
 
-    /**
-     * Turnos cancelables de un empleado. Las relaciones se cargan junto con el
-     * turno para poder avisar a las partes sin acceder a lazy loading fuera de
-     * la transacci├│n que realiza la baja.
-     */
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
@@ -248,7 +259,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("empleadoId") Integer empleadoId,
             @Param("estados") Collection<EstadoTurno> estados);
 
-    /** Turnos cancelables de una sucursal, con las mismas relaciones cargadas. */
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
@@ -258,9 +268,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("sucursalId") Integer sucursalId,
             @Param("estados") Collection<EstadoTurno> estados);
 
-    /// Turnos cancelables de una sucursal en una fecha concreta. El rango
-    /// semiabierto mantiene la consulta indexable y evita funciones sobre la
-    /// columna de fecha; las relaciones se cargan para notificar sin N+1.
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
@@ -278,7 +285,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hasta") LocalDateTime hasta,
             @Param("estados") Collection<EstadoTurno> estados);
 
-    /** Turnos cancelables de un empleado en una sucursal concreta. */
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador",
@@ -294,8 +300,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("sucursalId") Integer sucursalId,
             @Param("estados") Collection<EstadoTurno> estados);
 
-    /** Demanda reciente agrupada en base: un solo GROUP BY para todas las
-     * sucursales, sin consultas por sucursal. Solo turnos confirmados/realizados. */
     @Query("""
             SELECT sv.sucursal.id, COUNT(t)
             FROM Turno t JOIN t.servicio sv
@@ -315,8 +319,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("desde") LocalDateTime desde,
             Pageable pageable);
 
-    /** Frecuencia ponderada por categoria de los turnos del cliente en los
-     * ultimos seis meses. Los pesos 1 / 0.7 / 0.4 se aplican en la consulta. */
     @Query("""
             SELECT t.servicio.sucursal.categoria.categoria,
                    SUM(CASE
@@ -341,7 +343,6 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hace90") LocalDateTime hace90,
             @Param("hace180") LocalDateTime hace180);
 
-    /** Sucursales que el cliente ya reservo con turnos vigentes o realizados. */
     @Query("""
             SELECT DISTINCT t.servicio.sucursal.id
             FROM Turno t
@@ -351,6 +352,4 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
     List<Integer> findSucursalesYaReservadasPorCliente(
             @Param("email") String email,
             @Param("estados") Collection<EstadoTurno> estados);
-
-
 }

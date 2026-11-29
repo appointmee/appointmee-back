@@ -19,15 +19,19 @@ import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
+import com.gg.turnlook.features.turno.dto.AgendaSucursalDiaDTO;
 import com.gg.turnlook.features.turno.dto.DisponibilidadDTO;
+import com.gg.turnlook.features.turno.dto.EmpleadoAgendaDTO;
+import com.gg.turnlook.features.turno.dto.SucursalTurnoResponseDTO;
+import com.gg.turnlook.features.turno.dto.TurnoAgendaDTO;
 import com.gg.turnlook.features.turno.dto.TurnoClienteResponseDTO;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
-import com.gg.turnlook.features.turno.dto.SucursalTurnoResponseDTO;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
+import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
 import com.gg.turnlook.features.usuario.dto.UsuarioMiniDTO;
 import com.gg.turnlook.features.usuario.dto.UsuarioResponseDTO;
@@ -74,9 +78,9 @@ public class TurnoService {
     private final EmpleadoDiasLaborablesService diasLaborablesService;
     private final CierreExcepcionalService cierreExcepcionalService;
     private final BloqueoUsuario bloqueoUsuario;
+    private final UsuarioRepository usuarioRepository;
 
-
-    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario) {
+    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario, UsuarioRepository usuarioRepository) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
         this.servicioService = servicioService;
@@ -86,6 +90,7 @@ public class TurnoService {
         this.diasLaborablesService = diasLaborablesService;
         this.cierreExcepcionalService = cierreExcepcionalService;
         this.bloqueoUsuario = bloqueoUsuario;
+        this.usuarioRepository = usuarioRepository;
     }
 
 
@@ -486,6 +491,70 @@ public class TurnoService {
 
         return turnoRepo.findMiniByClienteEmail(clienteEmail,
                 PageRequest.of(0, LIMITE_TURNOS_CLIENTE));
+    }
+
+    /** Agenda diaria para cliente (solo turnos del cliente en el dia, filtro por estado). */
+    public List<TurnoAgendaDTO> listarAgendaClientePorDia(
+            String clienteEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return turnoRepo.findAgendaClientePorDia(clienteEmail, desde, hasta, estadoTurno);
+    }
+
+    /** Agenda diaria de turnos asignados al empleado en la sucursal (por dia). */
+    public List<TurnoAgendaDTO> listarAgendaEmpleadoSucursalPorDia(
+            Integer sucursalId, String empleadoEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.enSucursal(empleadoEmail, sucursal)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return turnoRepo.findAgendaEmpleadoSucursalPorDia(empleadoEmail, sucursalId, desde, hasta, estadoTurno);
+    }
+
+    /** Agenda diaria del historial de sucursal (por dia). */
+    public List<TurnoAgendaDTO> listarAgendaSucursalPorDia(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno);
+    }
+
+    /** Agenda diaria de sucursal + empleados que trabajan ese dia (para columnas). */
+    public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        List<TurnoAgendaDTO> turnos = turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno);
+        java.time.DayOfWeek dow = fecha.getDayOfWeek();
+        List<Usuario> activos = usuarioRepository.findActivosBySucursalId(sucursalId);
+        Set<Integer> idsActivos = activos.stream().map(u -> u.getId()).collect(Collectors.toSet());
+        Set<Integer> trabajan = diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, dow);
+        List<EmpleadoAgendaDTO> empleados = new ArrayList<>();
+        for (Usuario u : activos) {
+            if (trabajan.contains(u.getId())) {
+                empleados.add(new EmpleadoAgendaDTO(u.getId(), u.getNombre(), u.getApellido(),
+                        FotoPerfilUsuario.resolver(u.getFotoPerfil())));
+            }
+        }
+        return new AgendaSucursalDiaDTO(empleados, turnos);
     }
 
     /** Mis turnos: 10 por pagina, filtro opcional en base y total coherente con el filtro. */
