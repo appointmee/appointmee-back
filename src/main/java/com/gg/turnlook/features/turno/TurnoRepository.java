@@ -43,6 +43,28 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                              @Param("estadosActuales") Collection<EstadoTurno> estadosActuales,
                              @Param("nuevoEstado") EstadoTurno nuevoEstado);
 
+    /**
+     * Rechaza un turno pendiente vencido de forma atómica: vuelve a validar el estado,
+     * el plazo y que no exista un pago acreditado en la misma sentencia. Así, un pago
+     * confirmado entre la consulta y la actualización no puede ser rechazado.
+     */
+    @Modifying
+    @Query("""
+            update Turno t
+               set t.estado = :nuevoEstado, t.fechaModificacionEstado = CURRENT_TIMESTAMP
+             where t.id = :turnoId
+               and t.estado = :estadoActual
+               and COALESCE(t.fechaModificacionEstado, t.fechaReserva) <= :fechaLimite
+               and not exists (
+                       select p.id from Pago p
+                        where p.turno.id = t.id and p.paymentState = :estadoPagoAcreditado)
+            """)
+    int rechazarPendienteVencidoSiEs(@Param("turnoId") Integer turnoId,
+                                     @Param("estadoActual") EstadoTurno estadoActual,
+                                     @Param("nuevoEstado") EstadoTurno nuevoEstado,
+                                     @Param("fechaLimite") LocalDateTime fechaLimite,
+                                     @Param("estadoPagoAcreditado") com.gg.turnlook.features.payment.PaymentState estadoPagoAcreditado);
+
     @EntityGraph(attributePaths = {
             "cliente", "empleado", "empleado.fotoPerfil",
             "servicio", "servicio.sucursal", "servicio.sucursal.empleador"})

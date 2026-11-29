@@ -21,6 +21,7 @@ import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +97,20 @@ class TurnoBajaDetalleTest {
         assertFalse(detalle.isEmpleadoPerteneceASucursal());
         assertFalse(detalle.isSucursalActiva());
         assertEquals("11-5555-5555", detalle.getSucursal().getTelefono());
+        assertEquals(20, detalle.getMinutosVencimientoPago());
+    }
+
+    @Test
+    void elDetalleInformaDiezMinutosCuandoElTurnoEsElMismoDia() {
+        Turno turnoMismoDia = turno();
+        turnoMismoDia.setFechaReserva(LocalDate.now().atTime(9, 0));
+        turnoMismoDia.setFechaHora(LocalDate.now().atTime(18, 0));
+        when(turnoRepo.findByIdConDetalles(41)).thenReturn(Optional.of(turnoMismoDia));
+
+        TurnoClienteResponseDTO detalle =
+                service.verDetalleTurnoPropio("cliente@example.com", 41);
+
+        assertEquals(10, detalle.getMinutosVencimientoPago());
     }
 
     private Turno turno() {
