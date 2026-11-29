@@ -390,6 +390,34 @@ class ChatPermisosTest {
         verify(mensajeRepo, never()).save(any(Mensaje.class));
     }
 
+    @Test
+    void listarResuelveUltimoMensajeYNoLeidosConConsultaAgrupada() {
+        when(servicio.getNombre()).thenReturn("Corte de cabello");
+
+        ConversacionParticipante participante = participanteDeCliente();
+        when(conversacion.getUltimoMensajeId()).thenReturn(7L);
+        when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
+        when(participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc("cliente@example.com"))
+                .thenReturn(List.of(participante));
+        when(participanteRepo.findByConversacionIdIn(List.of(50)))
+                .thenReturn(List.of(participante));
+
+        Mensaje ultimo = mock(Mensaje.class);
+        when(ultimo.getId()).thenReturn(7L);
+        when(ultimo.getContenido()).thenReturn("hola");
+        when(ultimo.getFechaCreacion()).thenReturn(LocalDateTime.now());
+        when(mensajeRepo.findAllById(List.of(7L))).thenReturn(List.of(ultimo));
+
+        when(mensajeRepo.contarNoLeidosPorConversacion("cliente@example.com"))
+                .thenReturn(List.<Object[]>of(new Object[] { 50, 2L }));
+
+        List<ConversacionResumenDTO> resumenes = service.listar("cliente@example.com");
+
+        assertEquals(1, resumenes.size());
+        assertEquals("hola", resumenes.get(0).getUltimoMensaje());
+        assertEquals(2L, resumenes.get(0).getNoLeidos());
+    }
+
     private ConversacionParticipante participanteDeCliente() {
         ConversacionParticipante participante = mock(ConversacionParticipante.class);
         when(participante.getConversacion()).thenReturn(conversacion);
