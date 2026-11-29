@@ -67,10 +67,7 @@ public class PagoApiService {
         if (tieneRol("ROLE_CLIENTE")) {
             return pagoRepository.findByTurnoClienteEmail(email).stream().map(this::mapear).toList();
         }
-        List<Integer> sucursales = sucursalRepository.findAll().stream()
-                .filter(s -> sucursalService.enSucursal(email, s))
-                .map(Sucursal::getId)
-                .toList();
+        List<Integer> sucursales = sucursalRepository.findIdsSucursalesDelUsuario(email);
         if (sucursales.isEmpty()) {
             return List.of();
         }
