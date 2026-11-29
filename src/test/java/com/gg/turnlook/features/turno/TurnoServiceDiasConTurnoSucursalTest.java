@@ -18,7 +18,7 @@ import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
-import com.gg.turnlook.features.turno.dto.TurnoAgendaDTO;
+import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
@@ -72,12 +72,13 @@ class TurnoServiceDiasConTurnoSucursalTest {
                 .thenReturn(Set.of(9));
         when(diasLaborables.empleadosQueTrabajanElDia(SUCURSAL_ID, Set.of(9), DayOfWeek.WEDNESDAY))
                 .thenReturn(Set.of());
+        List<Turno> turnos = List.of(
+                turno(1, martes, EstadoTurno.CONFIRMADO, 9),
+                turno(2, miercoles, EstadoTurno.CONFIRMADO, 9),
+                turno(3, martes, EstadoTurno.CONFIRMADO, 99));
         when(turnoRepo.findAgendaSucursalPorDia(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CONFIRMADO)))
-                .thenReturn(List.of(
-                        turno(1, martes, EstadoTurno.CONFIRMADO, 9),
-                        turno(2, miercoles, EstadoTurno.CONFIRMADO, 9),
-                        turno(3, martes, EstadoTurno.CONFIRMADO, 99)));
+                .thenReturn(turnos);
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, miercoles, EstadoTurno.CONFIRMADO);
@@ -92,9 +93,10 @@ class TurnoServiceDiasConTurnoSucursalTest {
         activos(9);
         when(diasLaborables.empleadosQueTrabajanElDia(SUCURSAL_ID, Set.of(9), DayOfWeek.TUESDAY))
                 .thenReturn(Set.of());
+        List<Turno> turnos = List.of(turno(1, martes, EstadoTurno.CONFIRMADO, 9));
         when(turnoRepo.findAgendaSucursalPorDia(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CONFIRMADO)))
-                .thenReturn(List.of(turno(1, martes, EstadoTurno.CONFIRMADO, 9)));
+                .thenReturn(turnos);
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, martes, EstadoTurno.CONFIRMADO);
@@ -108,9 +110,10 @@ class TurnoServiceDiasConTurnoSucursalTest {
         activos(9);
         when(diasLaborables.empleadosQueTrabajanElDia(eq(SUCURSAL_ID), anyCollection(), eq(DayOfWeek.TUESDAY)))
                 .thenReturn(Set.of(9));
+        List<Turno> turnos = List.of(turno(1, martes, EstadoTurno.CANCELADO, 9));
         when(turnoRepo.findAgendaSucursalPorDia(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CANCELADO)))
-                .thenReturn(List.of(turno(1, martes, EstadoTurno.CANCELADO, 9)));
+                .thenReturn(turnos);
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, martes, EstadoTurno.CANCELADO);
@@ -131,9 +134,22 @@ class TurnoServiceDiasConTurnoSucursalTest {
         when(usuarioRepo.findActivosBySucursalId(SUCURSAL_ID)).thenReturn(usuarios);
     }
 
-    private TurnoAgendaDTO turno(int id, LocalDate fecha, EstadoTurno estado, Integer empleadoId) {
-        return new TurnoAgendaDTO(
-                id, "Corte", 45, fecha.atTime(9, 0), estado,
-                "Ana", "Pérez", empleadoId, "Luis", "Gómez");
+    private Turno turno(int id, LocalDate fecha, EstadoTurno estado, Integer empleadoId) {
+        Turno turno = new Turno();
+        turno.setId(id);
+        turno.setFechaHora(fecha.atTime(9, 0));
+        turno.setFechaReserva(fecha.atTime(8, 0).minusDays(1));
+        turno.setEstado(estado);
+        Servicio servicio = new Servicio();
+        servicio.setNombre("Corte");
+        servicio.setDuracion(45);
+        turno.setServicio(servicio);
+        Usuario empleado = mock(Usuario.class);
+        when(empleado.getId()).thenReturn(empleadoId);
+        turno.setEmpleado(empleado);
+        Usuario cliente = mock(Usuario.class);
+        when(cliente.getId()).thenReturn(1);
+        turno.setCliente(cliente);
+        return turno;
     }
 }
