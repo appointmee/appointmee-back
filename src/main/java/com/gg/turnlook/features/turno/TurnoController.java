@@ -229,6 +229,18 @@ public class TurnoController {
                 turnoService.listarAgendaClientePorDia(clienteEmail, fecha, estadoTurno));
     }
 
+    @PreAuthorize("hasRole('CLIENTE')")
+    @GetMapping("/propios/agenda-dias")
+    public ResponseEntity<?> listarDiasAgendaPropia(
+            @AuthenticationPrincipal String clienteEmail,
+            @RequestParam("desde") java.time.LocalDate desde,
+            @RequestParam("hasta") java.time.LocalDate hasta,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno) {
+
+        return ResponseEntity.ok().body(
+                turnoService.listarDiasConTurnoCliente(clienteEmail, desde, hasta, estadoTurno));
+    }
+
 
     @PreAuthorize("hasAnyRole('CLIENTE')")
     @GetMapping("/propios/detalles/{turnoId}")
