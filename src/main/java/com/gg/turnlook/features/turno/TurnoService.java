@@ -58,7 +58,7 @@ public class TurnoService {
     private static final int LIMITE_TURNOS_SUCURSAL = PaginacionUtil.TAMANO_PAGINA;
 
     // Ventana de reservas: dias hacia adelante y granularidad de los slots.
-    private static final int DIAS_DISPONIBILIDAD = 21;
+    private static final int DIAS_DISPONIBILIDAD = 70;
     private static final int INTERVALO_MINUTOS = 30;
     private static final int MINUTOS_SEPARACION_CLIENTE = 30;
     private static final List<EstadoTurno> ESTADOS_BLOQUEANTES_CLIENTE =
