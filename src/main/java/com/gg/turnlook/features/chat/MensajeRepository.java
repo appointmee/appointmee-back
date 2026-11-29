@@ -57,7 +57,7 @@ public interface MensajeRepository extends JpaRepository<Mensaje, Long> {
                      @Param("ultimoId") Long ultimoId,
                      @Param("nuevo") EstadoEntrega nuevo);
 
-    /** Cuenta, en una sola consulta, los mensajes no leidos de cada conversacion
+    /** Cuenta, en una sola consulta, los mensajes no leídos de cada conversación
      * del usuario, respetando el umbral individual (ultimoMensajeLeidoId) de cada
      * participante. */
     @Query("""
