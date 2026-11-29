@@ -48,6 +48,11 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
 
     // Recupera de forma eficiente los turnos PENDIENTE cuya ultima modificacion
     // de estado (o fecha de creacion si no tiene) es anterior o igual al limite.
+    // Las relaciones que necesita NotificacionEventosService.turnoCancelado se
+    // cargan en la misma consulta para evitar consultas lazy por turno cancelado.
+    @EntityGraph(attributePaths = {
+            "cliente", "empleado", "empleado.fotoPerfil",
+            "servicio", "servicio.sucursal", "servicio.sucursal.empleador"})
     @Query("SELECT t FROM Turno t WHERE t.estado = :estado AND COALESCE(t.fechaModificacionEstado, t.fechaReserva) <= :fechaLimite")
     List<Turno> findPendientesVencidos(@Param("estado") EstadoTurno estado,
                                        @Param("fechaLimite") LocalDateTime fechaLimite);
