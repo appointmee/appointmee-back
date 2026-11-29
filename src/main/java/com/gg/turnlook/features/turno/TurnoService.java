@@ -15,6 +15,7 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.servicio.dto.ServicioTurnoResponseDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
@@ -350,20 +351,38 @@ public class TurnoService {
     }
 
 
+    /**
+     * Rechaza por vencimiento del pago los turnos que siguen pendientes. Reutiliza la
+     * evaluación periódica existente y la fecha en que el turno pasó a PENDIENTE
+     * (o la de creación, si no la tiene). El plazo depende de si el turno es del mismo
+     * día local de la reserva: 10 minutos en ese caso, 20 en los demás.
+     */
     @Transactional
     public int cancelarTurnosPendientesVencidos() {
-        LocalDateTime limite = LocalDateTime.now().minusHours(2);
-        List<Turno> vencidos = turnoRepo.findPendientesVencidos(EstadoTurno.PENDIENTE, limite);
-        int cancelados = 0;
-        for (Turno turno : vencidos) {
-            int actualizados = turnoRepo.actualizarEstadoSiEs(
-                    turno.getId(), List.of(EstadoTurno.PENDIENTE), EstadoTurno.CANCELADO);
-            cancelados += actualizados;
+        LocalDateTime ahora = PlazoPagoTurno.ahora();
+        // El plazo mínimo acota la consulta; el plazo exacto se valida por turno.
+        LocalDateTime limiteConsulta = ahora.minusMinutes(PlazoPagoTurno.MINUTOS_MISMO_DIA);
+        List<Turno> candidatos = turnoRepo.findPendientesVencidos(
+                EstadoTurno.PENDIENTE, limiteConsulta);
+        int rechazados = 0;
+        for (Turno turno : candidatos) {
+            int minutos = PlazoPagoTurno.minutos(turno.getFechaHora(), turno.getFechaReserva());
+            LocalDateTime limite = ahora.minusMinutes(minutos);
+            LocalDateTime inicio = turno.getFechaModificacionEstado() != null
+                    ? turno.getFechaModificacionEstado() : turno.getFechaReserva();
+            if (inicio == null || inicio.isAfter(limite)) {
+                continue;
+            }
+            int actualizados = turnoRepo.rechazarPendienteVencidoSiEs(
+                    turno.getId(), EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO,
+                    limite, PaymentState.CAPTURED);
+            rechazados += actualizados;
             if (actualizados > 0) {
-                notificacionEventosService.turnoCancelado(turno);
+                notificacionEventosService.pagoRechazado(
+                        () -> listarTurnoPorId(turno.getId()));
             }
         }
-        return cancelados;
+        return rechazados;
     }
 
     @Transactional
@@ -703,7 +722,8 @@ public class TurnoService {
                 emp, serv, cl, resenia,
                 datosSucursal(sucursal), e.isActivo(),
                 sucursalService.empleadoPertenece(sucursal.getId(), e.getId()),
-                sucursal.isActivo());
+                sucursal.isActivo(),
+                PlazoPagoTurno.minutos(t.getFechaHora(), t.getFechaReserva()));
     }
 
     /** Datos históricos de la sucursal del turno, sin depender de que siga activa. */

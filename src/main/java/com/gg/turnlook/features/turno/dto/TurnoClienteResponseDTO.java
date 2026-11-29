@@ -37,6 +37,9 @@ public class TurnoClienteResponseDTO {
     /** Estado actual de la sucursal del turno. */
     private boolean sucursalActiva;
 
+    /** Plazo en minutos para acreditar el pago; lo calcula el backend para el frontend. */
+    private int minutosVencimientoPago;
+
 
 }
 
