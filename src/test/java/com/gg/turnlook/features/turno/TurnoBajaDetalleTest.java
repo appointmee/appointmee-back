@@ -26,7 +26,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** SCRUM-365: el detalle conserva los datos históricos tras una baja lógica. */
+/** SCRUM-365: el detalle conserva los datos hist├│ricos tras una baja l├│gica. */
 class TurnoBajaDetalleTest {
 
     private TurnoRepository turnoRepo;
@@ -44,7 +44,7 @@ class TurnoBajaDetalleTest {
                 mock(ServicioService.class), sucursalService,
                 mock(ReseniaService.class), mock(NotificacionEventosService.class),
                 mock(EmpleadoDiasLaborablesService.class),
-                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class));
 
         sucursal = new Sucursal();
         sucursal.setId(4);
@@ -57,7 +57,7 @@ class TurnoBajaDetalleTest {
         empleado = new Usuario();
         empleado.setId(9);
         empleado.setNombre("Ana");
-        empleado.setApellido("Pérez");
+        empleado.setApellido("P├®rez");
         empleado.setEmail("empleado@example.com");
         empleado.setActivo(false);
 
@@ -100,8 +100,8 @@ class TurnoBajaDetalleTest {
 
     private Turno turno() {
         Usuario cliente = new Usuario();
-        cliente.setNombre("María");
-        cliente.setApellido("Gómez");
+        cliente.setNombre("Mar├¡a");
+        cliente.setApellido("G├│mez");
         cliente.setEmail("cliente@example.com");
 
         Servicio servicio = new Servicio();
