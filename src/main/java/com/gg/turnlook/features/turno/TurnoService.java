@@ -503,6 +503,14 @@ public class TurnoService {
         return turnoRepo.findAgendaClientePorDia(clienteEmail, desde, hasta, estadoTurno);
     }
 
+    public List<java.time.LocalDate> listarDiasConTurnoCliente(
+            String clienteEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        return turnoRepo.findDiasConTurnoCliente(clienteEmail, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+    }
+
     /** Agenda diaria de turnos asignados al empleado en la sucursal (por dia). */
     public List<TurnoAgendaDTO> listarAgendaEmpleadoSucursalPorDia(
             Integer sucursalId, String empleadoEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
@@ -517,6 +525,18 @@ public class TurnoService {
         return turnoRepo.findAgendaEmpleadoSucursalPorDia(empleadoEmail, sucursalId, desde, hasta, estadoTurno);
     }
 
+    public List<java.time.LocalDate> listarDiasConTurnoEmpleadoSucursal(
+            Integer sucursalId, String empleadoEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.enSucursal(empleadoEmail, sucursal)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        return turnoRepo.findDiasConTurnoEmpleadoSucursal(empleadoEmail, sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+    }
+
     /** Agenda diaria del historial de sucursal (por dia). */
     public List<TurnoAgendaDTO> listarAgendaSucursalPorDia(
             Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
@@ -529,6 +549,18 @@ public class TurnoService {
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
         return turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno);
+    }
+
+    public List<java.time.LocalDate> listarDiasConTurnoSucursal(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        return turnoRepo.findDiasConTurnoSucursal(sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
     }
 
     /** Agenda diaria de sucursal + empleados que trabajan ese dia (para columnas). */

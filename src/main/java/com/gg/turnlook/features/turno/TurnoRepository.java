@@ -202,6 +202,20 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hasta") LocalDateTime hasta,
             @Param("estadoTurno") EstadoTurno estadoTurno);
 
+    @Query("""
+            SELECT DISTINCT CAST(t.fechaHora AS LocalDate)
+            FROM Turno t
+            WHERE t.cliente.email = :clienteEmail
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY CAST(t.fechaHora AS LocalDate) ASC
+            """)
+    List<java.time.LocalDate> findDiasConTurnoCliente(
+            @Param("clienteEmail") String clienteEmail,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
     // Agenda por día (empleado en sucursal)
     @Query("""
             SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
@@ -222,6 +236,22 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             @Param("hasta") LocalDateTime hasta,
             @Param("estadoTurno") EstadoTurno estadoTurno);
 
+    @Query("""
+            SELECT DISTINCT CAST(t.fechaHora AS LocalDate)
+            FROM Turno t
+            WHERE t.empleado.email = :empleadoEmail
+              AND t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY CAST(t.fechaHora AS LocalDate) ASC
+            """)
+    List<java.time.LocalDate> findDiasConTurnoEmpleadoSucursal(
+            @Param("empleadoEmail") String empleadoEmail,
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
     // Agenda por día (sucursal - empleador)
     @Query("""
             SELECT new com.gg.turnlook.features.turno.dto.TurnoAgendaDTO(
@@ -235,6 +265,20 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             ORDER BY t.fechaHora ASC, t.empleado.id ASC
             """)
     List<TurnoAgendaDTO> findAgendaSucursalPorDia(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    @Query("""
+            SELECT DISTINCT CAST(t.fechaHora AS LocalDate)
+            FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+            ORDER BY CAST(t.fechaHora AS LocalDate) ASC
+            """)
+    List<java.time.LocalDate> findDiasConTurnoSucursal(
             @Param("sucursalId") Integer sucursalId,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
