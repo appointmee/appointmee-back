@@ -72,7 +72,7 @@ public class Usuario {
     private Set<Rol> roles = new HashSet<>();
 
 
-    @ManyToMany(mappedBy = "empleados")
+    @ManyToMany(mappedBy = "empleados", fetch = FetchType.LAZY)
     @JsonIgnore
     private Set<Sucursal> sucursalesEmpleado = new HashSet<>();
 
