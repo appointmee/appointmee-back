@@ -7,6 +7,7 @@ import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.usuario.Usuario;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +36,16 @@ public class ChatAccesoService {
 
     public List<ConversacionParticipante> participantes(Integer conversacionId) {
         return participanteRepo.findByConversacionId(conversacionId);
+    }
+
+    public Map<Integer, List<ConversacionParticipante>> participantesPorConversacion(
+            List<Integer> conversacionIds) {
+        if (conversacionIds == null || conversacionIds.isEmpty()) {
+            return Map.of();
+        }
+        return participanteRepo.findByConversacionIdIn(conversacionIds).stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        p -> p.getConversacion().getId()));
     }
 
     public List<ConversacionParticipante> participacionesDe(String emailDelParticipante) {

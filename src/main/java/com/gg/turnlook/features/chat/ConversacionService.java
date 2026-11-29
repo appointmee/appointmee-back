@@ -15,6 +15,7 @@ import com.gg.turnlook.features.usuario.UsuarioService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,6 +83,30 @@ public class ConversacionService {
         Usuario actual = usuarioService.listarUsuarioPorEmail(email);
         List<ConversacionParticipante> participaciones = acceso.participacionesDe(email);
 
+        // Ultimos mensajes, participantes y no leidos se resuelven en bloque para
+        // evitar una consulta por cada conversacion.
+        List<Integer> idsConversaciones = participaciones.stream()
+                .map(p -> p.getConversacion().getId())
+                .toList();
+
+        Map<Long, Mensaje> ultimosMensajes = mensajeRepo.findAllById(
+                participaciones.stream()
+                        .map(p -> p.getConversacion().getUltimoMensajeId())
+                        .filter(java.util.Objects::nonNull)
+                        .toList())
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(Mensaje::getId, m -> m, (a, b) -> a));
+
+        Map<Integer, List<ConversacionParticipante>> participantesPorConversacion =
+                acceso.participantesPorConversacion(idsConversaciones);
+
+        Map<Integer, Long> noLeidosPorConversacion = mensajeRepo
+                .contarNoLeidosPorConversacion(email).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        fila -> ((Number) fila[0]).intValue(),
+                        fila -> ((Number) fila[1]).longValue(),
+                        (a, b) -> a));
+
         List<ConversacionResumenDTO> resumenes = new ArrayList<>();
         for (ConversacionParticipante participante : participaciones) {
             Conversacion conversacion = participante.getConversacion();
@@ -89,15 +114,13 @@ public class ConversacionService {
 
             Mensaje ultimo = conversacion.getUltimoMensajeId() == null
                     ? null
-                    : mensajeRepo.findById(conversacion.getUltimoMensajeId()).orElse(null);
+                    : ultimosMensajes.get(conversacion.getUltimoMensajeId());
 
-            long noLeidos = participante.getUltimoMensajeLeidoId() == null
-                    ? mensajeRepo.countByConversacionIdAndAutorEmailNot(
-                            conversacion.getId(), email)
-                    : mensajeRepo.countByConversacionIdAndIdGreaterThanAndAutorEmailNot(
-                            conversacion.getId(), participante.getUltimoMensajeLeidoId(), email);
+            long noLeidos = noLeidosPorConversacion.getOrDefault(conversacion.getId(), 0L);
 
-            String interlocutor = acceso.participantes(conversacion.getId()).stream()
+            List<ConversacionParticipante> participantes =
+                    participantesPorConversacion.getOrDefault(conversacion.getId(), List.of());
+            String interlocutor = participantes.stream()
                     .filter(p -> !p.getUsuario().getId().equals(actual.getId()))
                     .map(p -> p.getUsuario().getNombre() + " " + p.getUsuario().getApellido())
                     .findFirst()

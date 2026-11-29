@@ -12,5 +12,7 @@ public interface ConversacionParticipanteRepository
 
     List<ConversacionParticipante> findByConversacionId(Integer conversacionId);
 
+    List<ConversacionParticipante> findByConversacionIdIn(List<Integer> conversacionIds);
+
     List<ConversacionParticipante> findByUsuarioEmailOrderByConversacionIdDesc(String email);
 }

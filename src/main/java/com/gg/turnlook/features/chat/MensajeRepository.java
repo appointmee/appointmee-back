@@ -56,4 +56,18 @@ public interface MensajeRepository extends JpaRepository<Mensaje, Long> {
                      @Param("usuarioId") Integer usuarioId,
                      @Param("ultimoId") Long ultimoId,
                      @Param("nuevo") EstadoEntrega nuevo);
+
+    /** Cuenta, en una sola consulta, los mensajes no leidos de cada conversacion
+     * del usuario, respetando el umbral individual (ultimoMensajeLeidoId) de cada
+     * participante. */
+    @Query("""
+            SELECT cp.conversacion.id, COUNT(m)
+            FROM ConversacionParticipante cp
+            LEFT JOIN Mensaje m ON m.conversacion = cp.conversacion
+                AND m.autor.email <> :email
+                AND (cp.ultimoMensajeLeidoId IS NULL OR m.id > cp.ultimoMensajeLeidoId)
+            WHERE cp.usuario.email = :email
+            GROUP BY cp.conversacion.id
+            """)
+    List<Object[]> contarNoLeidosPorConversacion(@Param("email") String email);
 }
