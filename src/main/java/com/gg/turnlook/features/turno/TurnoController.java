@@ -98,6 +98,44 @@ public class TurnoController {
                 sucursalId, empleadorEmail, estadoTurno, page));
     }
 
+    /** Agenda diaria del historial de sucursal (por día). */
+    @PreAuthorize("hasRole('EMPLEADOR')")
+    @GetMapping("/de-sucursal/{sucursalId}/agenda-dia")
+    public ResponseEntity<?> listarAgendaSucursalDia(
+            @PathVariable("sucursalId") Integer sucursalId,
+            @RequestParam("fecha") java.time.LocalDate fecha,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @AuthenticationPrincipal String empleadorEmail) {
+
+        return ResponseEntity.ok().body(turnoService.listarAgendaSucursalPorDia(
+                sucursalId, empleadorEmail, fecha, estadoTurno));
+    }
+
+    @PreAuthorize("hasRole('EMPLEADOR')")
+    @GetMapping("/de-sucursal/{sucursalId}/agenda-dias")
+    public ResponseEntity<?> listarDiasAgendaSucursal(
+            @PathVariable("sucursalId") Integer sucursalId,
+            @RequestParam("desde") java.time.LocalDate desde,
+            @RequestParam("hasta") java.time.LocalDate hasta,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @AuthenticationPrincipal String empleadorEmail) {
+        return ResponseEntity.ok().body(turnoService.listarDiasConTurnoSucursal(
+                sucursalId, empleadorEmail, desde, hasta, estadoTurno));
+    }
+
+    /** Agenda diaria del historial de sucursal + empleados que trabajan ese día (para columnas). */
+    @PreAuthorize("hasRole('EMPLEADOR')")
+    @GetMapping("/de-sucursal/{sucursalId}/agenda-dia-empleados")
+    public ResponseEntity<?> listarAgendaSucursalDiaEmpleados(
+            @PathVariable("sucursalId") Integer sucursalId,
+            @RequestParam("fecha") java.time.LocalDate fecha,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @AuthenticationPrincipal String empleadorEmail) {
+
+        return ResponseEntity.ok().body(turnoService.listarAgendaSucursalDiaEmpleados(
+                sucursalId, empleadorEmail, fecha, estadoTurno));
+    }
+
 
     @PreAuthorize("hasRole('EMPLEADO')")
     @GetMapping("/de-sucursal/{sucursalId}/propios")
@@ -121,6 +159,31 @@ public class TurnoController {
 
         return ResponseEntity.ok().body(turnoService.listarTurnosPropiosPorSucursalPaginado(
                 sucursalId, empleadoEmail, estadoTurno, page));
+    }
+
+    /** Agenda diaria de turnos asignados al empleado en la sucursal (por día). */
+    @PreAuthorize("hasRole('EMPLEADO')")
+    @GetMapping("/de-sucursal/{sucursalId}/propios/agenda-dia")
+    public ResponseEntity<?> listarAgendaPropiaSucursalDia(
+            @PathVariable("sucursalId") Integer sucursalId,
+            @RequestParam("fecha") java.time.LocalDate fecha,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @AuthenticationPrincipal String empleadoEmail) {
+
+        return ResponseEntity.ok().body(turnoService.listarAgendaEmpleadoSucursalPorDia(
+                sucursalId, empleadoEmail, fecha, estadoTurno));
+    }
+
+    @PreAuthorize("hasRole('EMPLEADO')")
+    @GetMapping("/de-sucursal/{sucursalId}/propios/agenda-dias")
+    public ResponseEntity<?> listarDiasAgendaPropiaSucursal(
+            @PathVariable("sucursalId") Integer sucursalId,
+            @RequestParam("desde") java.time.LocalDate desde,
+            @RequestParam("hasta") java.time.LocalDate hasta,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @AuthenticationPrincipal String empleadoEmail) {
+        return ResponseEntity.ok().body(turnoService.listarDiasConTurnoEmpleadoSucursal(
+                sucursalId, empleadoEmail, desde, hasta, estadoTurno));
     }
 
 
@@ -152,6 +215,30 @@ public class TurnoController {
 
         return ResponseEntity.ok().body(
                 turnoService.listarTurnosPorClientePaginado(clienteEmail, estadoTurno, page));
+    }
+
+    /** Agenda diaria del cliente: turnos del día seleccionado (consulta por fecha, sin cargar el mes). */
+    @PreAuthorize("hasRole('CLIENTE')")
+    @GetMapping("/propios/agenda-dia")
+    public ResponseEntity<?> listarAgendaPropiaDia(
+            @AuthenticationPrincipal String clienteEmail,
+            @RequestParam("fecha") java.time.LocalDate fecha,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno) {
+
+        return ResponseEntity.ok().body(
+                turnoService.listarAgendaClientePorDia(clienteEmail, fecha, estadoTurno));
+    }
+
+    @PreAuthorize("hasRole('CLIENTE')")
+    @GetMapping("/propios/agenda-dias")
+    public ResponseEntity<?> listarDiasAgendaPropia(
+            @AuthenticationPrincipal String clienteEmail,
+            @RequestParam("desde") java.time.LocalDate desde,
+            @RequestParam("hasta") java.time.LocalDate hasta,
+            @RequestParam("estadoTurno") EstadoTurno estadoTurno) {
+
+        return ResponseEntity.ok().body(
+                turnoService.listarDiasConTurnoCliente(clienteEmail, desde, hasta, estadoTurno));
     }
 
 

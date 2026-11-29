@@ -19,15 +19,19 @@ import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
+import com.gg.turnlook.features.turno.dto.AgendaSucursalDiaDTO;
 import com.gg.turnlook.features.turno.dto.DisponibilidadDTO;
+import com.gg.turnlook.features.turno.dto.EmpleadoAgendaDTO;
+import com.gg.turnlook.features.turno.dto.SucursalTurnoResponseDTO;
+import com.gg.turnlook.features.turno.dto.TurnoAgendaDTO;
 import com.gg.turnlook.features.turno.dto.TurnoClienteResponseDTO;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
-import com.gg.turnlook.features.turno.dto.SucursalTurnoResponseDTO;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
+import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
 import com.gg.turnlook.features.usuario.dto.UsuarioMiniDTO;
 import com.gg.turnlook.features.usuario.dto.UsuarioResponseDTO;
@@ -38,6 +42,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -74,9 +79,9 @@ public class TurnoService {
     private final EmpleadoDiasLaborablesService diasLaborablesService;
     private final CierreExcepcionalService cierreExcepcionalService;
     private final BloqueoUsuario bloqueoUsuario;
+    private final UsuarioRepository usuarioRepository;
 
-
-    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario) {
+    public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario, UsuarioRepository usuarioRepository) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
         this.servicioService = servicioService;
@@ -86,6 +91,7 @@ public class TurnoService {
         this.diasLaborablesService = diasLaborablesService;
         this.cierreExcepcionalService = cierreExcepcionalService;
         this.bloqueoUsuario = bloqueoUsuario;
+        this.usuarioRepository = usuarioRepository;
     }
 
 
@@ -486,6 +492,163 @@ public class TurnoService {
 
         return turnoRepo.findMiniByClienteEmail(clienteEmail,
                 PageRequest.of(0, LIMITE_TURNOS_CLIENTE));
+    }
+
+    private static final Function<Turno, Integer> GRUPO_CLIENTE =
+            t -> t.getCliente() == null ? null : t.getCliente().getId();
+    private static final Function<Turno, Integer> GRUPO_EMPLEADO =
+            t -> t.getEmpleado() == null ? null : t.getEmpleado().getId();
+
+    /**
+     * Aplica la regla de superposición antes de construir la respuesta: se filtra por
+     * cliente o empleado según el contexto y solo después se mapea al DTO de agenda.
+     * El contrato JSON no cambia: fechaReserva no se expone.
+     */
+    private List<TurnoAgendaDTO> agendaVisible(
+            List<Turno> turnos, Function<Turno, Integer> grupo) {
+        return FiltroTurnosSuperpuestos.conservarVisibles(turnos, grupo).stream()
+                .map(this::aTurnoAgendaDTO)
+                .toList();
+    }
+
+    private TurnoAgendaDTO aTurnoAgendaDTO(Turno t) {
+        return new TurnoAgendaDTO(
+                t.getId(),
+                t.getServicio().getNombre(),
+                t.getServicio().getDuracion(),
+                t.getFechaHora(),
+                t.getEstado(),
+                t.getEmpleado().getNombre(),
+                t.getEmpleado().getApellido(),
+                t.getEmpleado().getId(),
+                t.getCliente().getNombre(),
+                t.getCliente().getApellido());
+    }
+
+    /** Agenda diaria para cliente (solo turnos del cliente en el dia, filtro por estado). */
+    public List<TurnoAgendaDTO> listarAgendaClientePorDia(
+            String clienteEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return agendaVisible(
+                turnoRepo.findAgendaClientePorDia(clienteEmail, desde, hasta, estadoTurno),
+                GRUPO_CLIENTE);
+    }
+
+    public List<java.time.LocalDate> listarDiasConTurnoCliente(
+            String clienteEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        return turnoRepo.findDiasConTurnoCliente(clienteEmail, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+    }
+
+    /** Agenda diaria de turnos asignados al empleado en la sucursal (por dia). */
+    public List<TurnoAgendaDTO> listarAgendaEmpleadoSucursalPorDia(
+            Integer sucursalId, String empleadoEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.enSucursal(empleadoEmail, sucursal)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return agendaVisible(
+                turnoRepo.findAgendaEmpleadoSucursalPorDia(empleadoEmail, sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
+    }
+
+    public List<java.time.LocalDate> listarDiasConTurnoEmpleadoSucursal(
+            Integer sucursalId, String empleadoEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.enSucursal(empleadoEmail, sucursal)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        return turnoRepo.findDiasConTurnoEmpleadoSucursal(empleadoEmail, sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno);
+    }
+
+    /** Agenda diaria del historial de sucursal (por dia). */
+    public List<TurnoAgendaDTO> listarAgendaSucursalPorDia(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return agendaVisible(
+                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
+    }
+
+    public List<java.time.LocalDate> listarDiasConTurnoSucursal(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+
+        // Debe coincidir con lo que la agenda diaria puede mostrar: solo turnos
+        // de empleados activos que trabajan ese día. Si no, el calendario
+        // habilita fechas cuya agenda sale vacía.
+        Set<Integer> idsActivos = usuarioRepository.findActivosBySucursalId(sucursalId).stream()
+                .map(Usuario::getId)
+                .collect(Collectors.toSet());
+        Map<DayOfWeek, Set<Integer>> trabajanPorDia = new EnumMap<>(DayOfWeek.class);
+        Set<java.time.LocalDate> fechasConTurno = new TreeSet<>();
+        List<Turno> turnos = FiltroTurnosSuperpuestos.conservarVisibles(
+                turnoRepo.findAgendaSucursalPorDia(
+                        sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno),
+                GRUPO_EMPLEADO);
+        for (Turno turno : turnos) {
+            Integer empleadoId = turno.getEmpleado() == null ? null : turno.getEmpleado().getId();
+            if (empleadoId == null || !idsActivos.contains(empleadoId)) continue;
+            java.time.LocalDate fecha = turno.getFechaHora().toLocalDate();
+            DayOfWeek dia = fecha.getDayOfWeek();
+            Set<Integer> trabajan = trabajanPorDia.computeIfAbsent(dia,
+                    d -> diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, d));
+            if (trabajan.contains(empleadoId)) fechasConTurno.add(fecha);
+        }
+        return new ArrayList<>(fechasConTurno);
+    }
+
+    /** Agenda diaria de sucursal + empleados que trabajan ese dia (para columnas). */
+    public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
+        if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
+        Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
+        if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+        java.time.LocalDateTime desde = fecha.atStartOfDay();
+        java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        List<TurnoAgendaDTO> turnos = agendaVisible(
+                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                GRUPO_EMPLEADO);
+        java.time.DayOfWeek dow = fecha.getDayOfWeek();
+        List<Usuario> activos = usuarioRepository.findActivosBySucursalId(sucursalId);
+        Set<Integer> idsActivos = activos.stream().map(u -> u.getId()).collect(Collectors.toSet());
+        Set<Integer> trabajan = diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, dow);
+        List<EmpleadoAgendaDTO> empleados = new ArrayList<>();
+        for (Usuario u : activos) {
+            if (trabajan.contains(u.getId())) {
+                empleados.add(new EmpleadoAgendaDTO(u.getId(), u.getNombre(), u.getApellido(),
+                        FotoPerfilUsuario.resolver(u.getFotoPerfil())));
+            }
+        }
+        return new AgendaSucursalDiaDTO(empleados, turnos);
     }
 
     /** Mis turnos: 10 por pagina, filtro opcional en base y total coherente con el filtro. */
