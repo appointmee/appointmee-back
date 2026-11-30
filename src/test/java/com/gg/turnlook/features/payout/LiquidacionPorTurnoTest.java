@@ -202,6 +202,25 @@ class LiquidacionPorTurnoTest {
     }
 
     @Test
+    @DisplayName("Pago rechazado por la pasarela: REFUND_PENDING y reembolso simulado")
+    void pagoRechazadoPorLaPasarelaDerivaEnReembolso() {
+        pago.setPaymentState(PaymentState.FAILED);
+        when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of());
+        when(payoutProvider.refund(any(RefundCommand.class))).thenReturn(new PayoutResult(
+                "REF-1", PayoutStatus.REFUNDED, "MOCK-REF-1", LocalDateTime.now()));
+
+        service.reembolsarPorPagoRechazado(22);
+
+        verify(financialOperationService).cambiarEstado(pago, PaymentState.FAILED,
+                SettlementState.REFUND_PENDING, FinancialOperationType.REFUND_REQUESTED,
+                "PAYOUT-1", "SISTEMA");
+        verify(payoutProvider).refund(any(RefundCommand.class));
+        assertEquals(SettlementState.REFUNDED, pago.getSettlementState());
+        assertEquals(1, ordenesGuardadas.stream()
+                .filter(orden -> "refund-1-1500.00".equals(orden.getIdempotencyKey())).count());
+    }
+
+    @Test
     @DisplayName("El reembolso parcial queda auditado con su importe y motivo")
     void reembolsoParcialQuedaAuditado() {
         conRol("ROLE_ADMINISTRADOR");

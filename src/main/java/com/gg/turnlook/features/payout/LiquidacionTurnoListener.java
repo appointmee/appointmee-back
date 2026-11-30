@@ -1,6 +1,7 @@
 package com.gg.turnlook.features.payout;
 
 import com.gg.turnlook.features.pago.PagoApiService;
+import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
 import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
 import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,21 @@ public class LiquidacionTurnoListener {
             pagoApiService.liquidarPorTurnoRealizado(evento.turnoId());
         } catch (Exception ex) {
             log.warn("No se pudo liquidar el turno {}. Causa: {}",
+                    evento.turnoId(), ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Devuelve el importe capturado cuando el proveedor rechaza el pago del turno.
+     *
+     * @param evento pago rechazado
+     */
+    @TransactionalEventListener
+    public void alRechazarPago(PagoRechazadoEvent evento) {
+        try {
+            pagoApiService.reembolsarPorPagoRechazado(evento.turnoId());
+        } catch (Exception ex) {
+            log.warn("No se pudo reembolsar el pago rechazado del turno {}. Causa: {}",
                     evento.turnoId(), ex.getClass().getSimpleName());
         }
     }

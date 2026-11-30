@@ -306,6 +306,23 @@ public class PagoApiService {
     }
 
     /**
+     * Reembolso automático disparado por el evento de pago rechazado por el proveedor.
+     *
+     * @param turnoId turno cuyo pago fue rechazado
+     */
+    @Transactional
+    public void reembolsarPorPagoRechazado(Integer turnoId) {
+        Pago pago = pagoRepository.findByTurnoIdOrderByCreatedAtDesc(turnoId).stream()
+                .filter(candidato -> candidato.getPaymentState() == PaymentState.FAILED)
+                .findFirst()
+                .orElse(null);
+        if (pago == null || pago.getSettlementState() == SettlementState.REFUNDED) {
+            return;
+        }
+        reembolsarAutomatico(pago, pago.getAmount(), "Pago rechazado");
+    }
+
+    /**
      * Consulta el historial de reembolsos de un pago, auditado en {@link PaymentRelease}.
      *
      * @param pagoId pago consultado

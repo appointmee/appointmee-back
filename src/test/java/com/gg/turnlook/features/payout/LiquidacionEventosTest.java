@@ -1,6 +1,7 @@
 package com.gg.turnlook.features.payout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,12 +20,14 @@ import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoRepository;
 import com.gg.turnlook.features.turno.TurnoService;
+import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
 import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
 import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,9 +45,11 @@ class LiquidacionEventosTest {
 
         listener.alRealizarTurno(new TurnoRealizadoEvent(22));
         listener.alCancelarTurno(new TurnoCanceladoEvent(22));
+        listener.alRechazarPago(new PagoRechazadoEvent(22));
 
         verify(pagoApiService).liquidarPorTurnoRealizado(22);
         verify(pagoApiService).reembolsarPorTurnoCancelado(22);
+        verify(pagoApiService).reembolsarPorPagoRechazado(22);
     }
 
     @Test
@@ -94,6 +99,34 @@ class LiquidacionEventosTest {
                 ArgumentCaptor.forClass(TurnoCanceladoEvent.class);
         verify(publisher).publishEvent(captor.capture());
         assertEquals(22, captor.getValue().turnoId());
+    }
+
+    @Test
+    @DisplayName("Rechazar el pago publica el evento de reembolso")
+    void pagoRechazadoPublicaEventoDeReembolso() {
+        TurnoRepository turnoRepo = mock(TurnoRepository.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        NotificacionEventosService notificaciones = mock(NotificacionEventosService.class);
+        TurnoService service = new TurnoService(turnoRepo, mock(UsuarioService.class),
+                mock(ServicioService.class), mock(SucursalService.class),
+                mock(ReseniaService.class), notificaciones,
+                mock(EmpleadoDiasLaborablesService.class), mock(CierreExcepcionalService.class),
+                mock(BloqueoUsuario.class), mock(UsuarioRepository.class));
+        service.setPublicadorEventos(publisher);
+
+        when(turnoRepo.actualizarEstadoSiEs(22, List.of(EstadoTurno.PENDIENTE),
+                EstadoTurno.PAGO_RECHAZADO)).thenReturn(1);
+        when(turnoRepo.findEstadoById(22)).thenReturn(Optional.of(EstadoTurno.PAGO_RECHAZADO));
+        when(turnoRepo.findByIdConDetalles(22))
+                .thenReturn(Optional.of(turno(EstadoTurno.PAGO_RECHAZADO)));
+
+        service.setearPagoRechazado(22);
+
+        ArgumentCaptor<PagoRechazadoEvent> captor =
+                ArgumentCaptor.forClass(PagoRechazadoEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        assertEquals(22, captor.getValue().turnoId());
+        verify(notificaciones).pagoRechazado(any());
     }
 
     private Turno turno(EstadoTurno estado) {

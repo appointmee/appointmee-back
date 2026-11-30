@@ -30,6 +30,7 @@ import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
+import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
 import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
 import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
@@ -1132,6 +1133,7 @@ public class TurnoService {
         // Sólo se avisa cuando el estado cambió: evita duplicados por webhooks repetidos.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
             notificacionEventosService.pagoRechazado(() -> listarTurnoPorId(turnoId));
+            publicadorEventos.publishEvent(new PagoRechazadoEvent(turnoId));
         }
         return estado;
     }

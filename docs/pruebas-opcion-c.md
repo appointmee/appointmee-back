@@ -64,8 +64,10 @@ La liquidación ya no depende de que el empleador llame a `POST /pagos/{id}/payo
   llama a `PayoutProvider.pay` con clave `payout-<pagoId>` y asienta `RELEASED`.
 - Turno `CANCELADO` antes de realizarse: cancela las órdenes pendientes, **no llama
   a `pay`**, pasa a `REFUND_PENDING` y simula el reembolso.
-- Pago rechazado por el proveedor de payouts: la orden fallida pasa a
-  `REFUND_PENDING` y se simula el reembolso.
+- Pago rechazado: por un `PayoutResult.FAILED` la orden fallida pasa a
+  `REFUND_PENDING`; por un rechazo de la pasarela (`TurnoService.setearPagoRechazado`,
+  origen del webhook `FAILED`) se publica `PagoRechazadoEvent` y también se simula
+  el reembolso.
 - Reembolsos parciales y totales: cada uno genera una `PaymentRelease` con
   `status = REFUNDED`, importe y motivo, además de los asientos del ledger. Se
   consultan con `GET /pagos/{id}/reembolsos`.
