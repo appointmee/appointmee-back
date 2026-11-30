@@ -4,6 +4,7 @@ import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
 import com.gg.turnlook.common.exception.NotFoundException;
+import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
@@ -15,6 +16,7 @@ import com.gg.turnlook.features.usuario.UsuarioService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -183,6 +185,66 @@ public class ConversacionService {
         acceso.participante(conversacion.getId(), email);
         acceso.validarVentana(conversacion);
         return mapper.aDetalle(conversacion, acceso.participantes(conversacion.getId()));
+    }
+
+    /**
+     * Resuelve el acceso al chat desde el detalle de un turno. Solo el cliente que lo
+     * solicitó y el empleado que lo desarrolla pueden ver la opción, y únicamente con
+     * la ventana abierta. Si el turno aún no tiene conversación, se habilita el acceso
+     * y el alta se hace de forma idempotente al abrir el chat. Un tercero recibe una
+     * respuesta sin id ni contador: no se filtra la existencia del hilo.
+     *
+     * @param turnoId turno consultado desde el detalle
+     * @param email email del principal autenticado
+     * @return acceso resuelto con conversación, interlocutor, rol y mensajes no leídos
+     */
+    @Transactional(readOnly = true)
+    public AccesoChatTurnoDTO accesoDesdeTurno(Integer turnoId, String email) {
+        if (turnoId == null) {
+            throw new BadRequestException("Falta el identificador del turno");
+        }
+        Turno turno = turnoRepo.findById(turnoId)
+                .orElseThrow(() -> new NotFoundException("No se encontró el turno"));
+
+        Usuario cliente = turno.getCliente();
+        Usuario atendedor = turno.getEmpleado();
+        boolean esCliente = mismoEmail(cliente == null ? null : cliente.getEmail(), email);
+        boolean esAtendedor = mismoEmail(atendedor == null ? null : atendedor.getEmail(), email);
+
+        Usuario interlocutor = esCliente ? atendedor : cliente;
+        String nombreInterlocutor = interlocutor == null ? null : mapper.nombreCompleto(interlocutor);
+        String rol = esCliente ? "CLIENTE" : "EMPLEADO";
+
+        // Demo 4: un usuario sin relación con el turno no ve la opción de chat,
+        // y la ventana cerrada tampoco habilita el acceso.
+        if ((!esCliente && !esAtendedor) || !acceso.ventanaAbierta(turno)) {
+            return new AccesoChatTurnoDTO(null, false, false, 0L, null, null);
+        }
+
+        Conversacion conversacion = conversacionRepo.findByTurnoId(turnoId).orElse(null);
+        if (conversacion == null || !acceso.esParticipante(conversacion.getId(), email)) {
+            // Parte autorizada sin chat todavía: el alta se hace al abrirlo (POST idempotente).
+            return new AccesoChatTurnoDTO(
+                    null, true, false, 0L, nombreInterlocutor, rol);
+        }
+
+        long noLeidos = mensajeRepo.contarNoLeidosPorConversacion(email).stream()
+                .filter(fila -> ((Number) fila[0]).intValue() == conversacion.getId())
+                .mapToLong(fila -> ((Number) fila[1]).longValue())
+                .findFirst()
+                .orElse(0L);
+
+        return new AccesoChatTurnoDTO(
+                conversacion.getId(), true, true, noLeidos, nombreInterlocutor, rol);
+    }
+
+    /** Compara emails normalizando mayúsculas y espacios; nulo nunca coincide. */
+    private boolean mismoEmail(String candidato, String email) {
+        if (candidato == null || email == null) {
+            return false;
+        }
+        return candidato.trim().toLowerCase(Locale.ROOT)
+                .equals(email.trim().toLowerCase(Locale.ROOT));
     }
 
     /**

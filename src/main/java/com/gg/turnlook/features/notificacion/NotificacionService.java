@@ -129,6 +129,27 @@ public class NotificacionService {
     }
 
     /**
+     * Marca como leídas las notificaciones de mensajes de una conversación y devuelve
+     * el contador actualizado. Es el puente entre la marca de lectura del chat y el
+     * centro de notificaciones (US-CHAT-05 / US-NOT-04).
+     *
+     * @param email email del principal autenticado
+     * @param conversacionId conversación que el usuario acaba de abrir
+     * @return contador de no leídas actualizado
+     */
+    @Transactional
+    public ContadorNoLeidasDTO marcarLeidasDeConversacion(String email, Integer conversacionId) {
+        String autenticado = emailAutenticado(email);
+        if (conversacionId == null || conversacionId <= 0) {
+            throw new BadRequestException("El identificador de la conversación no es válido");
+        }
+        notificacionRepository.marcarLeidasDeConversacion(
+                autenticado, TipoNotificacion.MENSAJE,
+                TipoDestinoNotificacion.CONVERSACION, conversacionId);
+        return new ContadorNoLeidasDTO(notificacionRepository.contarNoLeidas(autenticado));
+    }
+
+    /**
      * Contador de no leídas del usuario autenticado, calculado en la base.
      *
      * @param email email del principal autenticado

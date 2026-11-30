@@ -96,4 +96,30 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
               and (:tipo is null or n.tipo = :tipo)
             """)
     int marcarTodasLeidas(@Param("email") String email, @Param("tipo") TipoNotificacion tipo);
+
+    /**
+     * Marca como leídas las notificaciones de mensajes de una conversación concreta.
+     * Al abrir el hilo, el contador del centro de notificaciones queda sincronizado
+     * con la marca de lectura del chat. La restricción por email evita alterar avisos
+     * de otra cuenta y la condición de lectura hace idempotente la actualización.
+     *
+     * @param email email del usuario autenticado
+     * @param tipo categoría de la notificación, MENSAJE
+     * @param destinoTipo tipo de destino, CONVERSACION
+     * @param destinoId id de la conversación abierta
+     * @return cantidad de notificaciones actualizadas
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Notificacion n set n.leida = true
+            where n.usuario.email = :email
+              and n.leida = false
+              and n.tipo = :tipo
+              and n.destinoTipo = :destinoTipo
+              and n.destinoId = :destinoId
+            """)
+    int marcarLeidasDeConversacion(@Param("email") String email,
+                                   @Param("tipo") TipoNotificacion tipo,
+                                   @Param("destinoTipo") TipoDestinoNotificacion destinoTipo,
+                                   @Param("destinoId") Integer destinoId);
 }

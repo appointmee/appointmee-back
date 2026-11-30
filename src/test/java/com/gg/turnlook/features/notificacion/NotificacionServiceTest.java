@@ -306,6 +306,29 @@ class NotificacionServiceTest {
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
 
+    @Test
+    void marcarLeidasDeConversacionActualizaSoloLosAvisosDeMensaje() {
+        when(notificacionRepository.marcarLeidasDeConversacion("ana@example.com",
+                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31))
+                .thenReturn(2);
+        when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(1L);
+
+        ContadorNoLeidasDTO resultado = service.marcarLeidasDeConversacion(
+                " ANA@Example.com ", 31);
+
+        assertEquals(1, resultado.getNoLeidas());
+        verify(notificacionRepository).marcarLeidasDeConversacion("ana@example.com",
+                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31);
+    }
+
+    @Test
+    void marcarLeidasDeConversacionRechazaUnIdInvalido() {
+        assertThrows(BadRequestException.class,
+                () -> service.marcarLeidasDeConversacion("ana@example.com", null));
+        verify(notificacionRepository, never()).marcarLeidasDeConversacion(
+                anyString(), any(), any(), any());
+    }
+
     private Notificacion notificacion(Integer id, String titulo) {
         Notificacion notificacion = new Notificacion();
         notificacion.setId(id);

@@ -1,12 +1,16 @@
 package com.gg.turnlook.features.chat;
 
+import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.MensajeResponseDTO;
+import com.gg.turnlook.features.notificacion.NotificacionService;
 import java.util.List;
 import lombok.AllArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -17,8 +21,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class ChatService {
 
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+
     private final ConversacionService conversacionService;
     private final MensajeService mensajeService;
+    private final NotificacionService notificacionService;
 
     /**
      * Crea (o reutiliza) la conversación de un turno.
@@ -50,6 +57,17 @@ public class ChatService {
      */
     public ConversacionDetalleDTO obtener(Integer conversacionId, String email) {
         return conversacionService.obtener(conversacionId, email);
+    }
+
+    /**
+     * Resuelve si el usuario puede abrir el chat desde el detalle de un turno.
+     *
+     * @param turnoId turno consultado
+     * @param email email del principal autenticado
+     * @return conversación, interlocutor y no leídos; sin datos para un tercero
+     */
+    public AccesoChatTurnoDTO accesoDesdeTurno(Integer turnoId, String email) {
+        return conversacionService.accesoDesdeTurno(turnoId, email);
     }
 
     /**
@@ -88,5 +106,15 @@ public class ChatService {
      */
     public void marcarLeido(Integer conversacionId, String email) {
         mensajeService.marcarLeido(conversacionId, email);
+
+        // La lectura del chat también cierra los avisos MENSAJE de esa conversación:
+        // ambos contadores quedan sincronizados. Es una operación secundaria, por lo
+        // que un fallo al notificar no puede deshacer la marca de lectura ya persistida.
+        try {
+            notificacionService.marcarLeidasDeConversacion(email, conversacionId);
+        } catch (Exception ex) {
+            log.warn("No se pudieron marcar las notificaciones de la conversación como leídas. "
+                    + "La lectura del chat continúa. Causa: {}", ex.getClass().getSimpleName());
+        }
     }
 }

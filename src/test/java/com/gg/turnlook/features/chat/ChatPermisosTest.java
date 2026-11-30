@@ -20,7 +20,9 @@ import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
+import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import com.gg.turnlook.features.notificacion.NotificacionService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.turno.EstadoTurno;
@@ -44,6 +46,7 @@ class ChatPermisosTest {
     private final MensajeRepository mensajeRepo = mock(MensajeRepository.class);
     private final UsuarioService usuarioService = mock(UsuarioService.class);
     private final TurnoRepository turnoRepo = mock(TurnoRepository.class);
+    private final NotificacionService notificacionService = mock(NotificacionService.class);
 
     private ChatService service;
 
@@ -65,7 +68,7 @@ class ChatPermisosTest {
         MensajeService mensajes = new MensajeService(
                 conversacionRepo, mensajeRepo, acceso, mapper,
                 mock(NotificacionEventosService.class));
-        service = new ChatService(conversaciones, mensajes);
+        service = new ChatService(conversaciones, mensajes, notificacionService);
 
         when(cliente.getId()).thenReturn(1);
         when(cliente.getEmail()).thenReturn("cliente@example.com");
@@ -416,6 +419,101 @@ class ChatPermisosTest {
         assertEquals(1, resumenes.size());
         assertEquals("hola", resumenes.get(0).getUltimoMensaje());
         assertEquals(2L, resumenes.get(0).getNoLeidos());
+    }
+
+    private void prepararAccesoDesdeTurno() {
+        when(turnoRepo.findById(100)).thenReturn(Optional.of(turno));
+        when(conversacionRepo.findByTurnoId(100)).thenReturn(Optional.of(conversacion));
+        when(participanteRepo.findByConversacionIdAndUsuarioEmail(any(), anyString()))
+                .thenReturn(Optional.of(mock(ConversacionParticipante.class)));
+        when(mensajeRepo.contarNoLeidosPorConversacion(anyString()))
+                .thenReturn(List.<Object[]>of(new Object[] { 50, 3L }));
+    }
+
+    @Test
+    void clienteVeAccesoAlChatDelTurnoConSusMensajesNoLeidos() {
+        prepararAccesoDesdeTurno();
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
+
+        assertTrue(acceso.isPuedeAcceder());
+        assertTrue(acceso.isTieneConversacion());
+        assertEquals(50, acceso.getConversacionId());
+        assertEquals(3L, acceso.getMensajesNoLeidos());
+        assertEquals("CLIENTE", acceso.getRol());
+        assertEquals("Empleado Cuatro", acceso.getInterlocutor());
+    }
+
+    @Test
+    void empleadoAsignadoVeAccesoAlChatDelTurnoQueAtiende() {
+        prepararAccesoDesdeTurno();
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "empleado@example.com");
+
+        assertTrue(acceso.isPuedeAcceder());
+        assertEquals(50, acceso.getConversacionId());
+        assertEquals("EMPLEADO", acceso.getRol());
+        assertEquals("Cliente Uno", acceso.getInterlocutor());
+    }
+
+    @Test
+    void empleadorNoAsignadoNoVeLaOpcionDeChat() {
+        prepararAccesoDesdeTurno();
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "empleador@example.com");
+
+        assertEquals(false, acceso.isPuedeAcceder());
+        assertNull(acceso.getConversacionId());
+        assertEquals(0L, acceso.getMensajesNoLeidos());
+    }
+
+    @Test
+    void terceroSinRelacionNoVeLaOpcionDeChat() {
+        prepararAccesoDesdeTurno();
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "tercero@example.com");
+
+        assertEquals(false, acceso.isPuedeAcceder());
+        assertNull(acceso.getConversacionId());
+    }
+
+    @Test
+    void turnoSinConversacionHabilitaElAltaParaUnaParteDelTurno() {
+        when(turnoRepo.findById(100)).thenReturn(Optional.of(turno));
+        when(conversacionRepo.findByTurnoId(100)).thenReturn(Optional.empty());
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
+
+        assertTrue(acceso.isPuedeAcceder());
+        assertEquals(false, acceso.isTieneConversacion());
+        assertNull(acceso.getConversacionId());
+        verify(mensajeRepo, never()).contarNoLeidosPorConversacion(anyString());
+    }
+
+    @Test
+    void ventanaCerradaNoHabilitaLaOpcionDeChat() {
+        when(turno.getEstado()).thenReturn(EstadoTurno.REALIZADO);
+        when(turno.getFechaModificacionEstado()).thenReturn(LocalDateTime.now().minusDays(4));
+        when(turnoRepo.findById(100)).thenReturn(Optional.of(turno));
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
+
+        assertEquals(false, acceso.isPuedeAcceder());
+        assertNull(acceso.getConversacionId());
+        verify(conversacionRepo, never()).findByTurnoId(100);
+    }
+
+    @Test
+    void marcarLeidoSincronizaElContadorDelCentroDeNotificaciones() {
+        ConversacionParticipante participante = mock(ConversacionParticipante.class);
+        when(participante.getUsuario()).thenReturn(cliente);
+        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "cliente@example.com"))
+                .thenReturn(Optional.of(participante));
+
+        service.marcarLeido(50, "cliente@example.com");
+
+        verify(notificacionService).marcarLeidasDeConversacion("cliente@example.com", 50);
     }
 
     private ConversacionParticipante participanteDeCliente() {

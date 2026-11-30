@@ -129,6 +129,18 @@ class NotificacionControllerTest {
     }
 
     @Test
+    void marcaLosAvisosDeUnaConversacionAlAbrirElChat() throws Exception {
+        when(service.marcarLeidasDeConversacion("ana@example.com", 31))
+                .thenReturn(new ContadorNoLeidasDTO(2));
+
+        mockMvc.perform(patch("/notificaciones/conversacion/31/leido"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.noLeidas").value(2));
+
+        verify(service).marcarLeidasDeConversacion("ana@example.com", 31);
+    }
+
+    @Test
     void devuelveElContadorDeNoLeidas() throws Exception {
         when(service.contarNoLeidas("ana@example.com")).thenReturn(new ContadorNoLeidasDTO(4));
 
