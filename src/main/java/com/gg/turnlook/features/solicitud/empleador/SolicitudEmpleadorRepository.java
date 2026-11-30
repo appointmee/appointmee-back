@@ -13,18 +13,38 @@ import org.springframework.data.repository.query.Param;
 
 
 
+/**
+ * Acceso a las solicitudes de empleador. Los resúmenes se proyectan
+ * directamente en DTO (sin cargar entidades ni colecciones) y el detalle
+ * resuelve usuario y ubicaciones con JOIN FETCH para evitar consultas N+1.
+ */
 public interface SolicitudEmpleadorRepository extends JpaRepository<SolicitudEmpleador, Integer> {
 
 
+    /**
+     * Indica si el usuario tiene solicitudes en el estado indicado.
+     * Se usa para bloquear un nuevo envío mientras existe una pendiente.
+     *
+     * @param userId identificador del solicitante
+     * @param estado estado a buscar
+     * @return {@code true} si existe al menos una solicitud con ese estado
+     */
     boolean existsByUsuarioIdAndEstado(Integer userId, EstadoSolicitud estado);
 
 
-    /// Listado administrativo paginado: todos los estados cuando :estado es
-    /// NULL y solo el estado pedido cuando llega un filtro. El filtro, el
-    /// orden y el limite se resuelven en SQL: Spring aplica OFFSET/LIMIT sobre
-    /// esta consulta y usa el countQuery para los metadatos, con el mismo
-    /// filtro. La proyeccion directa evita cargar entidades ni colecciones.
-    /// El ID como segundo criterio de orden hace estable la paginacion.
+    /**
+     * Resumen paginado para administración, con filtro opcional por estado.
+     * Con {@code :estado IS NULL} se devuelven todos los estados, incluidos los
+     * históricos; con un valor, la comparación se resuelve en la consulta.
+     * El {@code countQuery} repite el filtro para que los metadatos coincidan
+     * con el contenido, y el id desempata la fecha para paginar de forma estable.
+     * La navegación {@code s.usuario...} se traduce a un join implícito, sin
+     * traer la entidad Usuario completa.
+     *
+     * @param estado filtro opcional; {@code null} significa sin filtro
+     * @param pageable página y tamaño aplicados por Spring Data (OFFSET/LIMIT)
+     * @return página de resúmenes, ordenada por fecha y id descendentes
+     */
     @Query(value = """
                 SELECT new com.gg.turnlook.features.solicitud.empleador.dto.SolicitudEmpleadorMiniDTO(
                     s.id, s.usuario.nombre, s.usuario.apellido, s.fechaSolicitud, s.estado)
@@ -42,6 +62,15 @@ public interface SolicitudEmpleadorRepository extends JpaRepository<SolicitudEmp
             Pageable pageable);
 
 
+    /**
+     * Resúmenes de las solicitudes de un usuario con {@code Pageable} aplicado
+     * solo al contenido, sin metadatos de página. Actualmente no es usada por
+     * los servicios: el listado propio emplea {@code findPageByUsuarioEmail}.
+     *
+     * @param userEmail email del solicitante
+     * @param pageable desplazamiento y límite de la consulta
+     * @return resúmenes ordenados por fecha y id descendentes
+     */
     @Query("""
                 SELECT new com.gg.turnlook.features.solicitud.empleador.dto.SolicitudEmpleadorMiniDTO(
                     s.id, s.usuario.nombre, s.usuario.apellido, s.fechaSolicitud, s.estado)
@@ -53,7 +82,15 @@ public interface SolicitudEmpleadorRepository extends JpaRepository<SolicitudEmp
             @Param("userEmail") String userEmail,
             Pageable pageable);
 
-    /// Listado propio paginado: el conteo usa el mismo filtro por usuario.
+    /**
+     * Listado propio paginado: filtra por email del solicitante y ordena por
+     * fecha y id descendentes. El {@code countQuery} usa el mismo filtro para
+     * que el total de elementos sea el de las solicitudes del usuario.
+     *
+     * @param userEmail email del solicitante autenticado
+     * @param pageable página y tamaño aplicados por Spring Data
+     * @return página de resúmenes del usuario
+     */
     @Query(value = """
                 SELECT new com.gg.turnlook.features.solicitud.empleador.dto.SolicitudEmpleadorMiniDTO(
                     s.id, s.usuario.nombre, s.usuario.apellido, s.fechaSolicitud, s.estado)
@@ -70,8 +107,14 @@ public interface SolicitudEmpleadorRepository extends JpaRepository<SolicitudEmp
             Pageable pageable);
 
 
-    /// Detalle en una sola consulta: usuario y ubicaciones se cargan con JOIN,
-    /// sin una consulta por ubicacion (evita N+1).
+    /**
+     * Detalle en una sola consulta. LEFT JOIN FETCH carga al usuario y todas
+     * las ubicaciones sin una consulta por ubicación; {@code DISTINCT} evita
+     * repetir la solicitud por cada fila de la colección.
+     *
+     * @param solicitudId identificador de la solicitud
+     * @return la solicitud con sus relaciones, o vacío si no existe
+     */
     @Query("""
                 SELECT DISTINCT s FROM SolicitudEmpleador s
                 LEFT JOIN FETCH s.usuario

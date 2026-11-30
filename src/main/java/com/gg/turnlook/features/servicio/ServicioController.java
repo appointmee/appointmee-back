@@ -17,6 +17,11 @@ import org.springframework.web.bind.annotation.*;
 
 
 
+/**
+ * API de servicios. Las operaciones de escritura requieren ser empleador de la
+ * sucursal (o administrador para la baja); la consulta de servicios y de
+ * empleados habilitados es pública.
+ */
 @RestController
 @RequestMapping("/servicios")
 @CrossOrigin(origins = "*")
@@ -24,18 +29,27 @@ public class ServicioController {
 
 
 
+    /** Servicio con las reglas de negocio de servicios y asignaciones. */
     private final ServicioService servicioService;
 
 
+    /**
+     * Inicializa el controlador con el servicio de servicios.
+     *
+     * @param servicioService servicio de servicios
+     */
     public ServicioController(ServicioService servicioService) {
         this.servicioService = servicioService;
     }
 
 
-    /// ENDPOINTS
-
-
-
+    /**
+     * Crea un servicio en una sucursal del empleador autenticado.
+     *
+     * @param servicio datos del servicio, validados por Bean Validation
+     * @param userEmail email del empleador autenticado
+     * @return mensaje de confirmación
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @PostMapping("/crear")
     public ResponseEntity<?> crearServicio(@Valid @RequestBody ServicioCrearDTO servicio,
@@ -47,6 +61,14 @@ public class ServicioController {
 
 
 
+    /**
+     * Modifica parcialmente un servicio de la sucursal del empleador.
+     *
+     * @param servicioId identificador del servicio
+     * @param servicio campos a modificar
+     * @param userEmail email del empleador autenticado
+     * @return mensaje de confirmación
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @PatchMapping("/modificar/{servicioId}")
     public ResponseEntity<?> modificarServicio(@PathVariable("servicioId") Integer servicioId,
@@ -58,6 +80,15 @@ public class ServicioController {
     }
 
 
+    /**
+     * Da de baja un servicio. El servicio distingue al administrador del
+     * empleador para relajar la comprobación de propiedad de la sucursal.
+     *
+     * @param servicioId identificador del servicio
+     * @param empleadorEmail email del usuario autenticado
+     * @param authentication autoridades del usuario, usadas para detectar al administrador
+     * @return mensaje de confirmación
+     */
     @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'EMPLEADOR')")
     @DeleteMapping("/eliminar/{servicioId}")
     public ResponseEntity<?> eliminarServicio(@PathVariable("servicioId") Integer servicioId,
@@ -71,6 +102,12 @@ public class ServicioController {
     }
 
 
+    /**
+     * Servicios activos de una sucursal, con puntuación agregada.
+     *
+     * @param idSucursal identificador de la sucursal
+     * @return resúmenes de servicios
+     */
     @GetMapping("/listar/sucursal/{idSucursal}")
     public ResponseEntity<?> listarServicios(@PathVariable("idSucursal") Integer idSucursal) {
 
@@ -78,6 +115,12 @@ public class ServicioController {
     }
 
 
+    /**
+     * Detalle público de un servicio vigente de una sucursal vigente.
+     *
+     * @param servicioId identificador del servicio
+     * @return detalle con foto, puntuaciones y datos de la sucursal
+     */
     @GetMapping("/{servicioId}")
     public ResponseEntity<?> listarServiciosPorId(
             @PathVariable("servicioId") Integer servicioId) {
@@ -85,6 +128,13 @@ public class ServicioController {
         return ResponseEntity.ok().body(servicioService.verServicioPorId(servicioId));
     }
 
+    /**
+     * Empleados de la sucursal con indicador de asignación al servicio.
+     *
+     * @param servicioId identificador del servicio
+     * @param empleadorEmail email del empleador autenticado
+     * @return empleados activos de la sucursal y su estado de asignación
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/{servicioId}/empleados-asignaciones")
     public ResponseEntity<?> listarAsignacionesServicio(
@@ -95,6 +145,14 @@ public class ServicioController {
                 servicioService.listarAsignacionesServicio(servicioId, empleadorEmail));
     }
 
+    /**
+     * Reemplaza las asignaciones del servicio por la lista final enviada.
+     *
+     * @param servicioId identificador del servicio
+     * @param dto ids de los empleados que deben quedar habilitados
+     * @param empleadorEmail email del empleador autenticado
+     * @return mensaje de confirmación
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @PutMapping("/{servicioId}/empleados-asignaciones")
     public ResponseEntity<?> actualizarAsignacionesServicio(
@@ -106,8 +164,15 @@ public class ServicioController {
         return ResponseEntity.ok().body("Se actualizaron las asignaciones del servicio");
     }
 
-    /// `fecha` es opcional para no romper clientes existentes; cuando se
-    /// envia, ademas se excluyen los empleados que no trabajan ese dia.
+    /**
+     * Empleados habilitados para reservar el servicio. {@code fecha} es opcional
+     * para no romper clientes existentes; cuando se envía se excluyen también
+     * los empleados que no trabajan ese día.
+     *
+     * @param servicioId identificador del servicio
+     * @param fecha fecha de la reserva, en formato ISO (yyyy-MM-dd), o {@code null}
+     * @return empleados disponibles con foto y puntuaciones
+     */
     @GetMapping("/{servicioId}/empleados-habilitados")
     public ResponseEntity<?> listarEmpleadosHabilitados(
             @PathVariable("servicioId") Integer servicioId,
