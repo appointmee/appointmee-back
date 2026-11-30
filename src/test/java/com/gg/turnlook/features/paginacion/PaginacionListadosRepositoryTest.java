@@ -246,19 +246,16 @@ class PaginacionListadosRepositoryTest {
     @Test
     void busquedaAdminDeSucursalesFiltraPorNombreCategoriaEIdEnLaBase() {
         Sucursal una = sucursal("Central Spa", ECategoria.SPA);
-        servicio(una);
-        una.getEmpleados().add(guardarUsuario("empleado-central@test.com", true));
-        sucursalRepo.saveAndFlush(una);
+        asignarEmpleado(una, servicio(una),
+                guardarUsuario("empleado-central@test.com", true));
 
         Sucursal otra = sucursal("Sucursal Norte", ECategoria.SPA);
-        servicio(otra);
-        otra.getEmpleados().add(guardarUsuario("empleado-norte@test.com", true));
-        sucursalRepo.saveAndFlush(otra);
+        asignarEmpleado(otra, servicio(otra),
+                guardarUsuario("empleado-norte@test.com", true));
 
         Sucursal tercera = sucursal("Central Peluquería", ECategoria.PELUQUERIA);
-        servicio(tercera);
-        tercera.getEmpleados().add(guardarUsuario("empleado-peluqueria@test.com", true));
-        sucursalRepo.saveAndFlush(tercera);
+        asignarEmpleado(tercera, servicio(tercera),
+                guardarUsuario("empleado-peluqueria@test.com", true));
         refrescar();
 
         assertEquals(3, sucursalRepo.contarOperativasParaAdmin(null));
@@ -336,6 +333,18 @@ class PaginacionListadosRepositoryTest {
         entityManager.persist(servicio);
         entityManager.flush();
         return servicio;
+    }
+
+    /**
+     * Vincula el empleado tanto a la sucursal como al servicio: los listados
+     * operativos exigen un servicio activo con empleado habilitado activo.
+     */
+    private void asignarEmpleado(Sucursal sucursal, Servicio servicio, Usuario empleado) {
+        sucursal.getEmpleados().add(empleado);
+        sucursalRepo.saveAndFlush(sucursal);
+        Servicio administrado = entityManager.find(Servicio.class, servicio.getId());
+        administrado.getEmpleadosHabilitados().add(empleado);
+        entityManager.flush();
     }
 
     private Turno guardarTurno(Servicio servicio, Usuario cliente, Usuario empleado,
