@@ -92,11 +92,16 @@ public class MercadoPagoController {
             return ResponseEntity.badRequest().body("El identificador de pago no es válido");
         }
 
-        String eventId = firstNonBlank(eventIdHeader, requestId, "payment-" + paymentId);
+        // x-request-id cambia en cada reintento: no sirve como clave de idempotencia.
+        // Si el proveedor no envía un event-id estable, se deriva de pago + acción.
+        String accion = firstNonBlank(stringValue(payload, "action"), evento);
+        String eventId = firstNonBlank(
+                eventIdHeader,
+                "payment-" + paymentId + "-" + (accion == null ? "update" : accion));
         eventosService.registrar(new WebhookRecibidoDTO(
                 eventId,
                 evento,
-                stringValue(payload, "action"),
+                accion,
                 String.valueOf(paymentId),
                 hash(payload)));
 
