@@ -42,6 +42,11 @@ import org.springframework.stereotype.Service;
 
 
 
+/**
+ * Coordina el ciclo de vida de las cuentas: alta con verificación de email,
+ * baja lógica, perfiles, roles y revocación de sesiones. También concentra los
+ * listados administrativos y la resolución de la foto de perfil.
+ */
 @Service
 public class UsuarioService {
 
@@ -78,9 +83,15 @@ public class UsuarioService {
     }
 
 
-    /// METODOS
 
-
+    /**
+     * Valida las credenciales de una cuenta dada de baja, pero no la reactiva:
+     * la revisión administrativa es obligatoria.
+     *
+     * @param login correo y contraseña de la cuenta
+     * @throws UnauthorizedException si la cuenta no existe o la contraseña no coincide
+     * @throws ForbiddenException siempre después de validar las credenciales
+     */
     @org.springframework.transaction.annotation.Transactional
     public void recuperarCuenta(LoginDTO login) {
 
@@ -95,6 +106,10 @@ public class UsuarioService {
     }
 
 
+    /**
+     * @param u usuario del que se quieren los perfiles
+     * @return nombres de los roles en formato {@link ERol}, sin cargar entidades extra
+     */
     public Set<String> setRolesComoString(Usuario u) {
         return u.getRoles().stream()
                 .map(r -> r.getRol().name())
@@ -102,6 +117,16 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Crea una cuenta con rol CLIENTE, contraseña codificada y foto opcional.
+     * El correo se normaliza antes de comprobar la unicidad.
+     *
+     * @param u datos del alta
+     * @return el usuario persistido
+     * @throws RegistroPendienteVerificacionException si ya existe la cuenta con la
+     *         misma contraseña y su email todavía no fue verificado
+     * @throws ConflictException si el correo pertenece a otra cuenta
+     */
     @org.springframework.transaction.annotation.Transactional
     public Usuario crearUsuario(UsuarioCrearDTO u) {
 
@@ -127,6 +152,14 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Da de baja a otro usuario: bloquea la fila, revoca sus tokens y cancela
+     * sus turnos pendientes como empleado.
+     *
+     * @param userId usuario a dar de baja
+     * @param userEmail correo del administrador que ejecuta la acción
+     * @throws ConflictException si el administrador intenta eliminarse a sí mismo
+     */
     @org.springframework.transaction.annotation.Transactional
     public void eliminarUsuario(Integer userId, String userEmail) {
 
@@ -147,6 +180,12 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Reactiva una cuenta dada de baja. El bloqueo pesimista evita que otra
+     * operación cambie el estado mientras se decide la reactivación.
+     *
+     * @param userId usuario a reactivar
+     */
     @org.springframework.transaction.annotation.Transactional
     public void activarUsuario(Integer userId) {
         Usuario usuario = bloqueo.bloquear(userId);
@@ -157,6 +196,12 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Baja voluntaria de la propia cuenta: revoca sesiones y cancela los turnos
+     * pendientes del usuario como empleado.
+     *
+     * @param userEmail correo de la sesión autenticada
+     */
     @org.springframework.transaction.annotation.Transactional
     public void borrarCuentaPropia(String userEmail) {
 
@@ -171,6 +216,17 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Actualiza nombre, apellido y foto de un usuario. Solo el propio usuario o
+     * un administrador pueden modificarlo. El correo y la contraseña se
+     * rechazan porque tienen flujos dedicados con verificación y revocación.
+     *
+     * @param usuario campos a actualizar; los nulos se ignoran
+     * @param userId usuario a modificar
+     * @param userEmail correo de la sesión autenticada
+     * @throws ForbiddenException si la sesión no es el usuario ni un administrador
+     * @throws BadRequestException si se intenta enviar correo distinto o contraseña
+     */
     @org.springframework.transaction.annotation.Transactional
     public void modificarUsuario(UsuarioModificarDTO usuario, Integer userId, String userEmail) {
 
@@ -205,19 +261,29 @@ public class UsuarioService {
     }
 
 
-    // Consulta anterior a la optimización. Reemplazada por buscarMiniAdmin.
-    // public List<UsuarioMiniAdminDTO> listarUsuarios() {
-    //     return usRepo.findAll().stream()
-    //             .map(u -> new UsuarioMiniAdminDTO(
-    //                     u.getId(), u.getNombre(), u.getApellido(), u.isActivo()))
-    //             .toList();
-    // }
+    /**
+     * Listado simple para administración: delega en el mismo filtrado sin
+     * criterios y toma solo la primera página.
+     *
+     * @return usuarios proyectados para el listado administrativo
+     */
     public List<UsuarioMiniAdminDTO> listarUsuarios() {
         return filtrarListaUsuarios(null, null, null, null, null);
     }
 
 
-    /** Consulta administrativa simple: devuelve solo la primera página. */
+    /**
+     * Consulta administrativa simple: filtros en base de datos y solo la
+     * primera página.
+     *
+     * @param nombre coincidencia parcial opcional
+     * @param apellido coincidencia parcial opcional
+     * @param activo estado opcional
+     * @param email coincidencia parcial opcional
+     * @param rol nombre de {@link ERol}; vacío no filtra, cualquier otro valor inválido se rechaza
+     * @return la primera página de usuarios proyectados
+     * @throws BadRequestException si el rol no es válido
+     */
     public List<UsuarioMiniAdminDTO> filtrarListaUsuarios(String nombre, String apellido,
                                                           Boolean activo, String email, String rol) {
         ERol filtroRol = parsearRol(rol);
@@ -227,7 +293,19 @@ public class UsuarioService {
                 PageRequest.of(0, LIMITE_USUARIOS_ADMIN)));
     }
 
-    /** Listado administrativo completo: filtros, orden y conteo en la base. */
+    /**
+     * Listado administrativo completo: filtros, orden y conteo se resuelven en
+     * la base de datos con la misma proyección que el listado simple.
+     *
+     * @param nombre coincidencia parcial opcional
+     * @param apellido coincidencia parcial opcional
+     * @param activo estado opcional
+     * @param email coincidencia parcial opcional
+     * @param rol nombre de {@link ERol}, opcional
+     * @param pagina número de página, normalizado por {@link PaginacionUtil}
+     * @return página con los usuarios y los metadatos de paginación
+     * @throws BadRequestException si el rol no es válido
+     */
     public PaginaDTO<UsuarioMiniAdminDTO> listarUsuariosPaginados(
             String nombre, String apellido, Boolean activo, String email, String rol, String pagina) {
 
@@ -245,11 +323,23 @@ public class UsuarioService {
                 resultado.getSize());
     }
 
-    /** Los filtros de texto vacíos se tratan como no enviados. */
+    /**
+     * Normaliza un filtro de texto: nulo o vacío significa "sin filtro".
+     *
+     * @param valor valor recibido del cliente
+     * @return el texto recortado o null
+     */
     private static String texto(String valor) {
         return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
+    /**
+     * Convierte el filtro de rol a {@link ERol}, sin distinción de mayúsculas.
+     *
+     * @param rol nombre del rol o null
+     * @return el rol buscado o null si no se envió el filtro
+     * @throws BadRequestException si el nombre no corresponde a un rol
+     */
     private static ERol parsearRol(String rol) {
         String valor = texto(rol);
         if (valor == null) {
@@ -262,6 +352,13 @@ public class UsuarioService {
         }
     }
 
+    /**
+     * Convierte las filas de la proyección administrativa en DTOs. La quinta
+     * columna es la URL de la foto, resuelta con el placeholder si está vacía.
+     *
+     * @param filas filas [id, nombre, apellido, activo, urlFoto]
+     * @return DTOs listos para el cliente
+     */
     private List<UsuarioMiniAdminDTO> mapearMiniAdmin(List<Object[]> filas) {
         return filas.stream()
                 .map(f -> new UsuarioMiniAdminDTO(
@@ -274,6 +371,13 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Busca un usuario activo por correo y devuelve solo sus datos públicos.
+     *
+     * @param email criterio de búsqueda
+     * @return datos públicos del usuario
+     * @throws NotFoundException si no hay un usuario activo con ese correo
+     */
     public UsuarioResponseDTO listarUsuariosPorEmail(UsuarioEmailDTO email) {
 
         Usuario u = listarUsuarioPorEmail(email.getEmail());
@@ -283,26 +387,50 @@ public class UsuarioService {
     }
 
 
+    /**
+     * @param email correo del usuario activo buscado
+     * @return el usuario con roles y foto cargados
+     * @throws NotFoundException si no existe o está dado de baja
+     */
     public Usuario listarUsuarioPorEmail(String email) {
         return usRepo.findByEmailAndActivoTrue(email).
                 orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
     }
 
 
+    /**
+     * @param id identificador del usuario, activo o dado de baja
+     * @return el usuario encontrado
+     * @throws NotFoundException si el id no existe
+     */
     public Usuario listarUsuarioPorId(Integer id) {
         return usRepo.findById(id).
                 orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
     }
 
 
-    // Variante para validaciones que necesitan los roles sin cargar el resto
-    // de las relaciones del usuario.
+    /**
+     * Variante para validaciones que necesitan los roles sin cargar el resto
+     * de las relaciones del usuario.
+     *
+     * @param id identificador del usuario
+     * @return el usuario con sus roles cargados
+     * @throws NotFoundException si el id no existe
+     */
     public Usuario listarUsuarioPorIdConRoles(Integer id) {
         return usRepo.findByIdConRoles(id).
                 orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
     }
 
 
+    /**
+     * Muestra el perfil de un usuario solo al interesado o a un administrador.
+     *
+     * @param userId usuario cuyo perfil se consulta
+     * @param userEmail correo de la sesión autenticada
+     * @return perfil con roles, foto y sucursales activas
+     * @throws ForbiddenException si la sesión no tiene permiso sobre ese perfil
+     */
     public UsuarioPerfilResponseDTO verPerfilPorId(Integer userId, String userEmail) {
 
         Usuario activo = listarUsuarioPorEmail(userEmail);
@@ -316,9 +444,16 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Arma el perfil a partir de una consulta que ya trae roles, foto,
+     * sucursales, categoría y foto de cada sucursal. Las puntuaciones se
+     * obtienen en una única consulta agrupada para evitar N+1.
+     *
+     * @param userId usuario del que se arma el perfil
+     * @return perfil listo para el cliente
+     * @throws NotFoundException si el usuario no existe
+     */
     private UsuarioPerfilResponseDTO mapearUsuario(Integer userId) {
-        // Consulta anterior a la optimización. Reemplazada por findByIdConPerfil.
-        // Usuario u = listarUsuarioPorId(userId);
         Usuario u = usRepo.findByIdConPerfil(userId)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
         UsuarioPerfilResponseDTO uPerfil = new UsuarioPerfilResponseDTO();
@@ -363,18 +498,32 @@ public class UsuarioService {
     }
 
 
+    /**
+     * @param resumen resumen agregado de reseñas, o null si la sucursal no tiene
+     * @return promedio con un decimal o null cuando no hay reseñas
+     */
     private static Double puntuacionDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? null : resumen.promedioConUnDecimal();
     }
 
 
+    /**
+     * @param resumen resumen agregado de reseñas, o null si la sucursal no tiene
+     * @return cantidad de reseñas, 0 cuando no hay resumen
+     */
     private static Long cantidadDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? 0L : resumen.cantidad();
     }
 
 
+    /**
+     * Asigna un rol al usuario y persiste la relación en usuario_roles.
+     *
+     * @param usuario usuario receptor del rol
+     * @param rol rol del catálogo a asignar
+     */
     public void agregarRol(Usuario usuario, Rol rol) {
 
         usuario.getRoles().add(rol);
@@ -383,6 +532,12 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Quita la foto de perfil del usuario autenticado y borra el archivo de
+     * Cloudinary si ninguna otra entidad lo referencia.
+     *
+     * @param userEmail correo de la sesión autenticada
+     */
     public void eliminarFotoPerfil(String userEmail) {
 
         Usuario usuario = listarUsuarioPorEmail(userEmail);
@@ -391,6 +546,11 @@ public class UsuarioService {
     }
 
 
+    /**
+     * @param userEmail correo de la sesión autenticada
+     * @return identificador, roles y foto del usuario actual
+     * @throws NotFoundException si el usuario no está activo
+     */
     public UsuarioMeDTO getMe(String userEmail) {
 
         Usuario usuario = listarUsuarioPorEmail(userEmail);
@@ -400,6 +560,13 @@ public class UsuarioService {
     }
 
 
+    /**
+     * Invalida todo acceso ya emitido para el usuario: sube la versión de
+     * credenciales (la versión viaja en los JWT), revoca refresh y tokens de
+     * restablecimiento y marca como usados los códigos de verificación.
+     *
+     * @param usuario usuario gestionado cuya sesión se revoca
+     */
     void revocarSesiones(Usuario usuario) {
         usuario.setCredencialesVersion(usuario.getCredencialesVersion() + 1);
         refreshTokens.revocarPorUsuario(usuario.getId());
@@ -407,6 +574,10 @@ public class UsuarioService {
         verificaciones.invalidarPorUsuario(usuario.getId(), java.time.Instant.now());
     }
 
+    /**
+     * @param usuario usuario cuyos roles se comprueban
+     * @return true si tiene el rol ADMINISTRADOR
+     */
     public boolean esAdmin(Usuario usuario) {
         Set<String> roles = setRolesComoString(usuario);
         return roles != null && roles.contains(ERol.ADMINISTRADOR.name());

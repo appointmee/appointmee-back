@@ -12,6 +12,11 @@ import lombok.NoArgsConstructor;
 
 
 
+/**
+ * Reseña de un turno ya realizado. Solo puede existir una por turno y guarda
+ * un snapshot del empleado que atendió, para que el nombre mostrado no cambie
+ * si la cuenta se da de baja o se desvincula de la sucursal.
+ */
 @Entity
 @Table(name = "resenias")
 @Data
@@ -20,18 +25,19 @@ import lombok.NoArgsConstructor;
 public class Resenia {
 
 
-    /// ATRIBUTOS
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** Puntuación del 1 al 5, validada en el DTO de entrada. */
     @Column(nullable = false)
     private Integer puntuacion;
 
+    /** Comentario opcional del cliente. */
     @Column(nullable = true)
     private String comentario;
 
+    /** Fecha de publicación, fijada automáticamente antes de persistir. */
     @Column(name = "fecha_resenia", nullable = false)
     private LocalDate fechaResenia;
 
@@ -52,12 +58,14 @@ public class Resenia {
     private String empleadoApellido;
 
 
+    /** Turno reseñado; la restricción unique impide reseñarlo dos veces. */
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "turno_id", unique = true)
     private Turno turno;
 
 
 
+    /** Fija la fecha de la reseña al momento de la creación. */
     @PrePersist
     public void prePersist() {
 
@@ -66,14 +74,20 @@ public class Resenia {
 
 
 
-    /// CONSTRUCTOR
-
 
     /** Resenia sin empleado: conserva el comportamiento anterior. */
     public Resenia(Integer puntuacion, String comentario, Turno turno) {
         this(puntuacion, comentario, turno, null, null, null);
     }
 
+    /**
+     * @param puntuacion nota del 1 al 5
+     * @param comentario comentario opcional
+     * @param turno turno realizado que se reseña
+     * @param empleadoId id del empleado del snapshot, o null
+     * @param empleadoNombre nombre del snapshot, o null
+     * @param empleadoApellido apellido del snapshot, o null
+     */
     public Resenia(Integer puntuacion, String comentario, Turno turno,
                    Integer empleadoId, String empleadoNombre, String empleadoApellido) {
         this.puntuacion = puntuacion;

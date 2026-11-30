@@ -22,6 +22,10 @@ public class CloudinaryConfigValidator implements ApplicationRunner {
     @Value("${cloudinary.api-secret:}")
     private String apiSecret;
 
+    /**
+     * @param args argumentos de arranque, sin uso
+     * @throws IllegalStateException si falta alguna credencial de Cloudinary
+     */
     @Override
     public void run(ApplicationArguments args) {
         if (cloudName == null || cloudName.isBlank()

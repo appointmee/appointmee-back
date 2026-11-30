@@ -9,6 +9,7 @@ import lombok.Data;
 
 
 
+/** Criterio de búsqueda de un usuario por su correo. */
 @Data
 public class UsuarioEmailDTO {
 

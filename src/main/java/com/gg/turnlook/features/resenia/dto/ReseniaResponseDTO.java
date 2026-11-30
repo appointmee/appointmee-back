@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 
 
+/** Reseña devuelta al cliente, con el snapshot del empleado y su vigencia. */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
