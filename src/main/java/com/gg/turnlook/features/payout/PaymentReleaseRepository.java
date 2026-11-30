@@ -28,4 +28,13 @@ public interface PaymentReleaseRepository extends JpaRepository<PaymentRelease, 
 
     /** Órdenes en un estado determinado, para consultas de seguimiento. */
     List<PaymentRelease> findByStatus(ReleaseStatus status);
+
+    /**
+     * Historial de reembolsos (parciales y totales) de un pago, en orden de creación.
+     *
+     * @param pagoId pago consultado
+     * @param status estado de la orden, normalmente {@code REFUNDED}
+     * @return órdenes que coinciden con el pago y el estado
+     */
+    List<PaymentRelease> findByPagoIdAndStatusOrderByIdAsc(Integer pagoId, ReleaseStatus status);
 }
