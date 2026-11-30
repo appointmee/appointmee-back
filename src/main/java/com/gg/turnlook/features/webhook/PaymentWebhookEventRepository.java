@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.webhook;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -23,4 +24,11 @@ public interface PaymentWebhookEventRepository extends JpaRepository<PaymentWebh
      * @return el evento, si existe
      */
     Optional<PaymentWebhookEvent> findByProviderAndEventId(String provider, String eventId);
+
+    /**
+     * Eventos pendientes del outbox, ordenados por recepción. El límite de intentos evita
+     * reintentar indefinidamente un evento que siempre falla.
+     */
+    List<PaymentWebhookEvent> findTop20ByProcessedAtIsNullAndAttemptsLessThanOrderByReceivedAtAsc(
+            int maxIntentos);
 }

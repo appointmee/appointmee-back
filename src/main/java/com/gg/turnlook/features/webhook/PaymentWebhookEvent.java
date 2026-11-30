@@ -41,6 +41,10 @@ public class PaymentWebhookEvent {
     @Column(length = 80)
     private String action;
 
+    /** Identificador del pago en el proveedor; se procesa de forma asíncrona desde el outbox. */
+    @Column(name = "payment_id", length = 100)
+    private String paymentId;
+
     /** Huella del cuerpo recibido; permite detectar cambios en reintentos del mismo evento. */
     @Column(name = "payload_hash", length = 64)
     private String payloadHash;

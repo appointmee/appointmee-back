@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
     event_id     VARCHAR(150) NOT NULL,
     topic        VARCHAR(80),
     action       VARCHAR(80),
+    payment_id   VARCHAR(100),
     payload_hash VARCHAR(64),
     received_at  TIMESTAMP    NOT NULL DEFAULT now(),
     processed_at TIMESTAMP,
@@ -58,6 +59,9 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
     last_error   VARCHAR(500),
     CONSTRAINT uk_webhook_event_proveedor UNIQUE (provider, event_id)
 );
+
+-- Migración idempotente para bases que ya tenían la tabla sin payment_id.
+ALTER TABLE payment_webhook_events ADD COLUMN IF NOT EXISTS payment_id VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_webhook_event_received
     ON payment_webhook_events (received_at);

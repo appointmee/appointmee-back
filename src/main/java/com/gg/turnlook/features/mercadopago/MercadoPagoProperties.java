@@ -15,6 +15,17 @@ public class MercadoPagoProperties {
     /** Token de aplicación, usado solo en las peticiones HTTP del adaptador. */
     private String accessToken;
 
+    /** Secreto de la app para validar la cabecera x-signature de los webhooks. */
+    private String webhookSecret;
+
+    public String getWebhookSecret() {
+        return webhookSecret;
+    }
+
+    public void setWebhookSecret(String webhookSecret) {
+        this.webhookSecret = webhookSecret;
+    }
+
     public String getApiUrl() {
         return apiUrl;
     }
