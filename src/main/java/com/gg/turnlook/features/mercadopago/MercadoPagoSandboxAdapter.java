@@ -30,6 +30,16 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
         this.properties = properties;
     }
 
+    /**
+     * Convierte el comando de dominio en una preferencia y devuelve su URL de checkout.
+     *
+     * <p>El token de aplicación y la clave de idempotencia viajan solo a la capa HTTP;
+     * ninguno se incluye en el resultado ni en las respuestas del controlador.</p>
+     *
+     * @param command importe, descripción, pagador y clave de idempotencia
+     * @return referencia de la preferencia, enlace de pago y estado inicial traducido
+     * @throws PaymentProviderException si falla la creación en Mercado Pago
+     */
     @Override
     public CobroCreado crearCobro(CrearCobroCommand command) {
         PreferenciaRequest request = new PreferenciaRequest(
@@ -56,6 +66,13 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
         }
     }
 
+    /**
+     * Consulta un pago al proveedor y traduce su estado al lenguaje del dominio.
+     *
+     * @param proveedorReferencia identificador del pago en Mercado Pago
+     * @return estado del pago y referencia externa recuperada
+     * @throws PaymentProviderException si falla la consulta al proveedor
+     */
     @Override
     public PagoProveedor consultarPago(String proveedorReferencia) {
         try {

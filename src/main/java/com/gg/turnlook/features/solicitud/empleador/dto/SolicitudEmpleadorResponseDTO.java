@@ -11,19 +11,28 @@ import lombok.NoArgsConstructor;
 
 
 
+/**
+ * Detalle de una solicitud de empleador para administración o para su autor.
+ * Incluye al solicitante y las ubicaciones propuestas, no solo los datos del resumen.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class SolicitudEmpleadorResponseDTO {
 
 
+    /** Identificador de la solicitud. */
     private Integer id;
+    /** Justificación enviada por el solicitante. */
     private String motivo;
+    /** Estado actual: PENDIENTE, APROBADA o RECHAZADA. */
     private EstadoSolicitud estado;
+    /** Fecha de envío, fijada al persistir. */
     private LocalDate fechaSolicitud;
+    /** Solicitante con su foto resuelta; ausente si la solicitud no tiene usuario. */
     private UsuarioResponseDTO usuario;
 
-    /// Vacio para solicitudes historicas que se registraron sin ubicaciones.
+    /** Ubicaciones propuestas; vacío en solicitudes históricas que no registraron ninguna. */
     private List<UbicacionSolicitudResponseDTO> ubicaciones;
 
 

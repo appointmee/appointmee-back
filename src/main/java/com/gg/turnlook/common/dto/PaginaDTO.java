@@ -5,7 +5,12 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** Contrato comun de paginacion: contenido y metadatos de Spring Data. */
+/**
+ * Contrato común de paginación para respuestas de listados.
+ * Expone el contenido y los metadatos necesarios para que el cliente navegue páginas.
+ *
+ * @param <T> tipo de elemento contenido en la página
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

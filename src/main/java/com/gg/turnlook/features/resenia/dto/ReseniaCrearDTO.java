@@ -8,10 +8,12 @@ import lombok.Data;
 
 
 
+/** Datos de una reseña de turno finalizado. */
 @Data
 public class ReseniaCrearDTO {
 
 
+    /** Nota del 1 al 5. */
     @NotNull(message = "La puntuacion es obligatoria")
     @Min(value = 1, message = "La puntuacion minima es 1")
     @Max(value = 5, message = "La puntuacion maxima es 5")

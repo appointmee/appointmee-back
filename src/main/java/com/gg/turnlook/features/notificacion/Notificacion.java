@@ -37,6 +37,7 @@ public class Notificacion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** Destinatario de la notificación; se excluye de toString/equals para no recorrer su grafo. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false)
     @ToString.Exclude
@@ -53,9 +54,11 @@ public class Notificacion {
     @Column(name = "mensaje", nullable = false, length = 500)
     private String mensaje;
 
+    /** Momento de creación; se fija automáticamente antes de persistir. */
     @Column(name = "fecha_creacion", nullable = false)
     private LocalDateTime fechaCreacion;
 
+    /** Estado de lectura in-app, independiente de la marca de lectura del chat. */
     @Column(name = "leida", nullable = false)
     private boolean leida;
 
@@ -64,7 +67,7 @@ public class Notificacion {
     @Column(name = "destino_tipo", length = 30)
     private TipoDestinoNotificacion destinoTipo;
     
-    /** el registro específico dentro de la seccion destino tipo . */
+    /** Id de la entidad indicada por {@code destinoTipo}; nulo si no hay destino navegable. */
     @Column(name = "destino_id")
     private Integer destinoId;
 
@@ -72,6 +75,7 @@ public class Notificacion {
     @Column(name = "sucursal_id")
     private Integer sucursalId;
 
+    /** Fija la fecha de creación al persistir, salvo que ya venga definida. */
     @PrePersist
     void asignarFechaCreacion() {
         if (fechaCreacion == null) {

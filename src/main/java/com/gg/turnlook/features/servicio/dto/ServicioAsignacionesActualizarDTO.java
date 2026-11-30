@@ -6,14 +6,19 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Cuerpo del reemplazo de asignaciones de un servicio.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class ServicioAsignacionesActualizarDTO {
 
-    /// IDs de empleados habilitados para el servicio. Se interpreta como el
-    /// estado final deseado: los empleados de la sucursal no incluidos quedan
-    /// desasignados. Null no se acepta para evitar actualizaciones ambiguas.
+    /**
+     * Estado final deseado de los empleados habilitados: quienes no figuren
+     * quedan desasignados. Se exige una lista (puede estar vacía) para evitar
+     * actualizaciones ambiguas; ids nulos, repetidos o ajenos a la sucursal se rechazan.
+     */
     @NotNull(message = "La lista de empleados asignados es obligatoria")
     private List<Integer> empleadosIds;
 }

@@ -15,6 +15,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 
+/**
+ * Persistencia de reseñas de turnos finalizados y cálculo de puntuaciones
+ * promedio para sucursales, servicios y empleados. Los resúmenes agrupados se
+ * resuelven en una sola consulta por lista para evitar N+1.
+ */
 @Service
 public class ReseniaService {
 
@@ -27,9 +32,14 @@ public class ReseniaService {
     }
 
 
-    /// METODOS
 
-
+    /**
+     * Guarda la reseña de un turno. La validación de propiedad y de estado
+     * REALIZADO se hace en TurnoService antes de llegar acá.
+     *
+     * @param reseniaDto puntuación, comentario y opción de incluir empleado
+     * @param turno turno realizado que se reseña
+     */
     public void guardarResenia(ReseniaCrearDTO reseniaDto, Turno turno) {
 
         // El empleado se toma siempre del turno que se esta reseñando; el cliente
@@ -54,6 +64,11 @@ public class ReseniaService {
     }
 
 
+    /**
+     * @param empleadoId empleado a consultar
+     * @param sucursalId sucursal de los turnos considerados
+     * @return promedio con un decimal, o null si no hay reseñas
+     */
     public Double getPuntuacionPromedioEmpleado(Integer empleadoId, Integer sucursalId) {
 
         Double promedio = reseniaRepo.promedioPuntuacionesEmpleado(empleadoId, sucursalId);
@@ -62,6 +77,10 @@ public class ReseniaService {
     }
 
 
+    /**
+     * @param sucursalId sucursal a consultar
+     * @return promedio con un decimal, o null si no hay reseñas
+     */
     public Double getPuntuacionPromedioSucursal(Integer sucursalId) {
 
         Double promedio = reseniaRepo.promedioPuntuacionesSucursal(sucursalId);
@@ -70,6 +89,10 @@ public class ReseniaService {
     }
 
 
+    /**
+     * @param servicioId servicio a consultar
+     * @return promedio con un decimal, o null si no hay reseñas
+     */
     public Double getPuntuacionPromedioServicio(Integer servicioId) {
 
         Double promedio = reseniaRepo.promedioPuntuacionesServicio(servicioId);
@@ -78,21 +101,34 @@ public class ReseniaService {
     }
 
 
+    /**
+     * @param empleadoId empleado a consultar
+     * @param sucursalId sucursal de los turnos considerados
+     * @return cantidad de reseñas del empleado en esa sucursal
+     */
     public Long getPuntuacionesTotalesEmpleado(Integer empleadoId, Integer sucursalId) {
 
         return reseniaRepo.puntuacionesTotalesEmpleado(empleadoId, sucursalId);
     }
 
 
+    /**
+     * @param sucursalId sucursal a consultar
+     * @return cantidad total de reseñas
+     */
     public Long getPuntuacionesTotalesSucursal(Integer sucursalId) {
 
         return reseniaRepo.puntuacionesTotalesSucursal(sucursalId);
     }
 
 
-    /// Promedio con un decimal y cantidad de resenias de varias sucursales,
-    /// en una sola query. Las sucursales sin resenias no aparecen en el mapa.
-
+    /**
+     * Promedio con un decimal y cantidad de reseñas de varias sucursales en una
+     * sola consulta. Las sucursales sin reseñas no aparecen en el mapa.
+     *
+     * @param sucursalIds sucursales a consultar
+     * @return mapa de sucursalId a su resumen de puntuación
+     */
     public Map<Integer, ResumenPuntuacion> getPuntuacionesSucursales(
             List<Integer> sucursalIds) {
 
@@ -100,6 +136,7 @@ public class ReseniaService {
     }
 
 
+    /** @return filas [id, promedio, cantidad]; vacío si no hay ids. */
     private List<Object[]> resumenPuntuacionesPorSucursal(List<Integer> ids) {
 
         if (ids == null || ids.isEmpty()) return List.of();
@@ -108,20 +145,22 @@ public class ReseniaService {
     }
 
 
-    /// Promedio redondeado y total de resenias de una sucursal.
-    /// El promedio va en null cuando la sucursal todavia no tiene resenias.
-
+    /** Promedio y cantidad de reseñas de un elemento; promedio null si no tiene. */
     public record ResumenPuntuacion(Double promedio, Long cantidad) {
 
-
+        /** @return el promedio redondeado a un decimal, o null si no hay reseñas. */
         public Double promedioConUnDecimal() {
             return promedio == null ? null : Math.round(promedio * 10.0) / 10.0;
         }
     }
 
 
-    /// Igual que getPuntuacionesSucursales pero para los servicios de una lista.
-
+    /**
+     * Resumen de puntuación para una lista de servicios.
+     *
+     * @param servicioIds servicios a consultar
+     * @return mapa de servicioId a su resumen de puntuación
+     */
     public Map<Integer, ResumenPuntuacion> getPuntuacionesServicios(
             List<Integer> servicioIds) {
 
@@ -129,10 +168,14 @@ public class ReseniaService {
     }
 
 
-    /// Igual que getPuntuacionesSucursales pero para los empleados de una lista.
-    /// La puntuacion de cada empleado se calcula solo con sus turnos de la
-    /// sucursal indicada, no con todos sus turnos en otras sucursales.
-
+    /**
+     * Resumen de puntuación para una lista de empleados, contando solo los
+     * turnos atendidos en la sucursal indicada.
+     *
+     * @param empleadoIds empleados a consultar
+     * @param sucursalId sucursal a la que se restringen los turnos
+     * @return mapa de empleadoId a su resumen de puntuación
+     */
     public Map<Integer, ResumenPuntuacion> getPuntuacionesEmpleados(
             List<Integer> empleadoIds, Integer sucursalId) {
 
@@ -142,6 +185,7 @@ public class ReseniaService {
     }
 
 
+    /** @return filas [id, promedio, cantidad]; vacío si no hay ids. */
     private List<Object[]> resumenPuntuacionesPorServicio(List<Integer> ids) {
 
         if (ids == null || ids.isEmpty()) return List.of();
@@ -150,6 +194,7 @@ public class ReseniaService {
     }
 
 
+    /** @return filas [empleadoId, promedio, cantidad]; vacío si no hay ids. */
     private List<Object[]> resumenPuntuacionesPorEmpleado(
             List<Integer> ids, Integer sucursalId) {
 
@@ -159,6 +204,14 @@ public class ReseniaService {
     }
 
 
+    /**
+     * Convierte las filas agrupadas en un mapa. Si hay filas repetidas para un
+     * mismo id se conserva la primera.
+     *
+     * @param filas filas [id, promedio, cantidad]
+     * @param ids ids solicitados; vacío devuelve un mapa vacío
+     * @return mapa indexado por id
+     */
     private Map<Integer, ResumenPuntuacion> aMapa(List<Object[]> filas,
                                                  List<Integer> ids) {
 
@@ -176,21 +229,27 @@ public class ReseniaService {
     }
 
 
+    /**
+     * @param servicioId servicio a consultar
+     * @return cantidad de reseñas recibidas
+     */
     public Long getPuntuacionesTotalesServicio(Integer servicioId) {
 
         return reseniaRepo.puntuacionesTotalesServicio(servicioId);
     }
 
 
-    // El detalle de la sucursal solo necesita las ultimas 5 resenias.
+    /** Cantidad de reseñas mostradas en la vista previa del detalle. */
     private static final int LIMITE_RESENIAS_DETALLE = 5;
 
 
     /**
-     * Vista previa del detalle: las ultimas 5 resenias mas el total y si hay
-     * mas. El contrato coincide con el que consume el frontend
-     * (VistaPreviaReseniasDTO); devolver una lista plana hacia que el cliente
-     * no encontrara content/hayMas y no mostrara ninguna resenia.
+     * Vista previa del detalle: últimas 5 reseñas, total y flag hayMas. El
+     * contrato coincide con VistaPreviaDTO, que el frontend espera con
+     * content/hayMas; devolver una lista plana ocultaría las reseñas.
+     *
+     * @param sucursalId sucursal cuyas reseñas se muestran
+     * @return vista previa con el contenido, el total y si hay más páginas
      */
     public VistaPreviaDTO<ReseniaResponseDTO> getReseniasPorSucursal(Integer sucursalId) {
 
@@ -203,7 +262,14 @@ public class ReseniaService {
                 resultado.getTotalElements() > LIMITE_RESENIAS_DETALLE);
     }
 
-    /** Historial completo: 10 resenias por pagina, orden y total en la base. */
+    /**
+     * Historial completo: 10 reseñas por página, con orden y total resueltos
+     * en la base de datos.
+     *
+     * @param sucursalId sucursal cuyas reseñas se listan
+     * @param pagina número de página, normalizado por PaginacionUtil
+     * @return página de reseñas con metadatos de paginación
+     */
     public PaginaDTO<ReseniaResponseDTO> listarReseniasPaginadas(
             Integer sucursalId, String pagina) {
 

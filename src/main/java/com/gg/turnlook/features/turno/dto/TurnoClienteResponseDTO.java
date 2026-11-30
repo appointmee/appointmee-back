@@ -14,6 +14,10 @@ import lombok.NoArgsConstructor;
 
 
 
+/**
+ * Detalle del turno para el cliente: además del estado actual informa el plazo
+ * de pago que le queda aplicable según la fecha de la reserva.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

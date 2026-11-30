@@ -15,6 +15,12 @@ import org.springframework.web.bind.annotation.*;
 
 
 
+/**
+ * API REST de turnos: reserva, disponibilidad, cambios de estado, historiales y agendas.
+ *
+ * <p>La identidad se toma del principal de Spring Security; las comprobaciones de
+ * pertenencia a la sucursal y de propiedad del turno se aplican en {@link TurnoService}.</p>
+ */
 @RestController
 @RequestMapping("/turnos")
 @CrossOrigin(origins = "*")
@@ -30,9 +36,15 @@ public class TurnoController {
     }
 
 
-    /// ENDPOINTS
-
-
+    /**
+     * Reserva un turno en estado PENDIENTE para el cliente autenticado, tras validar
+     * la ventana de reservas, el horario de la sucursal, la asignación del empleado,
+     * los cierres y la ausencia de solapes.
+     *
+     * @param turno        servicio, empleado e inicio deseados
+     * @param clienteEmail email del cliente autenticado
+     * @return confirmación de la reserva registrada
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @PostMapping("/registrar")
     public ResponseEntity<?> registrarTurno(@Valid @RequestBody TurnoCrearDTO turno,
@@ -43,6 +55,16 @@ public class TurnoController {
     }
 
 
+    /**
+     * Devuelve los horarios libres de cada día de la ventana de reservas para el
+     * empleado y el servicio indicados. Con cliente autenticado se descartan
+     * además los horarios que no respetan la separación de 30 minutos entre turnos.
+     *
+     * @param empleadoId    empleado cuya agenda se consulta
+     * @param servicioId    servicio cuya duración define el fin de cada slot
+     * @param clienteEmail  email del cliente, o el principal anónimo de Spring
+     * @return lista de fechas con sus horarios de inicio disponibles
+     */
     @GetMapping("/disponibilidad/empleado/{empleadoId}/servicio/{servicioId}")
     public ResponseEntity<?> verDisponibilidad(@PathVariable("empleadoId") Integer empleadoId,
                                                @PathVariable("servicioId") Integer servicioId,
@@ -53,7 +75,14 @@ public class TurnoController {
     }
 
 
-    // ver si tambien EMPLEADO puede jojujujaja
+    /**
+     * Cancela un turno CONFIRMADO del empleador autenticado: otros estados y
+     * turnos de sucursales ajenas se rechazan.
+     *
+     * @param turnoId        turno a cancelar
+     * @param empleadorEmail email del empleador que solicita la cancelación
+     * @return confirmación de la cancelación
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @DeleteMapping("/cancelar/{turnoId}")
     public ResponseEntity<?> cancelarTurno(@PathVariable("turnoId") Integer turnoId,
@@ -64,6 +93,14 @@ public class TurnoController {
     }
 
 
+    /**
+     * Pasa a REALIZADO un turno CONFIRMADO cuya hora de fin estimada ya pasó.
+     * Puede hacerlo cualquier miembro de la sucursal, no solo el empleado asignado.
+     *
+     * @param turnoId   turno a finalizar
+     * @param userEmail email del miembro de la sucursal
+     * @return confirmación de la finalización
+     */
     @PreAuthorize("hasAnyRole('EMPLEADOR','EMPLEADO')")
     @PatchMapping("/finalizar/{turnoId}")
     public ResponseEntity<?> finalizarTurno(@PathVariable("turnoId") Integer turnoId,
@@ -74,6 +111,15 @@ public class TurnoController {
     }
 
 
+    /**
+     * Primeros 10 turnos del historial de la sucursal en el estado indicado,
+     * ordenados por fecha y id descendente.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param estadoTurno    estado exacto a filtrar
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @return resúmenes de turnos de la primera página
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/de-sucursal/{sucursalId}")
     public ResponseEntity<?> listarTurnosPorSucursal(
@@ -85,7 +131,16 @@ public class TurnoController {
                 sucursalId, empleadorEmail, estadoTurno));
     }
 
-    /** Historial paginado de una sucursal: 10 turnos por pagina. */
+    /**
+     * Historial paginado de la sucursal: 10 turnos por página en el estado indicado,
+     * con el total calculado en la base con el mismo filtro.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param estadoTurno    estado exacto a filtrar
+     * @param page           número de página, 0 por defecto
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @return página de resúmenes con el total de turnos del estado
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/de-sucursal/{sucursalId}/paginado")
     public ResponseEntity<?> listarTurnosPorSucursalPaginados(
@@ -98,7 +153,16 @@ public class TurnoController {
                 sucursalId, empleadorEmail, estadoTurno, page));
     }
 
-    /** Agenda diaria del historial de sucursal (por día). */
+    /**
+     * Agenda de un día de la sucursal: turnos en el estado indicado, agrupables
+     * por empleado y sin las reservas superpuestas por una más reciente.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param fecha          día de la agenda
+     * @param estadoTurno    estado exacto a filtrar
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @return turnos visibles del día
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/de-sucursal/{sucursalId}/agenda-dia")
     public ResponseEntity<?> listarAgendaSucursalDia(
@@ -111,6 +175,17 @@ public class TurnoController {
                 sucursalId, empleadorEmail, fecha, estadoTurno));
     }
 
+    /**
+     * Fechas del rango con turnos que puedan mostrarse en la agenda: el servicio
+     * exige que el empleado asignado siga activo y trabaje ese día de la semana.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param desde          primer día del rango (inclusive)
+     * @param hasta          último día del rango (inclusive)
+     * @param estadoTurno    estado exacto a filtrar
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @return fechas ordenadas con agenda no vacía
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/de-sucursal/{sucursalId}/agenda-dias")
     public ResponseEntity<?> listarDiasAgendaSucursal(
@@ -123,7 +198,16 @@ public class TurnoController {
                 sucursalId, empleadorEmail, desde, hasta, estadoTurno));
     }
 
-    /** Agenda diaria del historial de sucursal + empleados que trabajan ese día (para columnas). */
+    /**
+     * Agenda de un día junto con los empleados activos que trabajan ese día, para
+     * renderizar una columna por empleado aunque no tenga turnos asignados.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param fecha          día de la agenda
+     * @param estadoTurno    estado exacto a filtrar
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @return empleados con columna propia y turnos visibles del día
+     */
     @PreAuthorize("hasRole('EMPLEADOR')")
     @GetMapping("/de-sucursal/{sucursalId}/agenda-dia-empleados")
     public ResponseEntity<?> listarAgendaSucursalDiaEmpleados(
@@ -137,6 +221,15 @@ public class TurnoController {
     }
 
 
+    /**
+     * Primeros 10 turnos asignados al empleado autenticado en la sucursal, en el
+     * estado indicado y ordenados por fecha y id descendente.
+     *
+     * @param sucursalId    sucursal consultada
+     * @param estadoTurno   estado exacto a filtrar
+     * @param empleadoEmail email del empleado autenticado
+     * @return resúmenes de turnos de la primera página
+     */
     @PreAuthorize("hasRole('EMPLEADO')")
     @GetMapping("/de-sucursal/{sucursalId}/propios")
     public ResponseEntity<?> listarTurnosPropiosDeSucursal(
@@ -148,7 +241,16 @@ public class TurnoController {
                 sucursalId, empleadoEmail, estadoTurno));
     }
 
-    /** Turnos asignados paginados: 10 por pagina. */
+    /**
+     * Turnos asignados paginados: 10 por página, con el mismo filtro de sucursal
+     * y estado y el total calculado en la base.
+     *
+     * @param sucursalId    sucursal consultada
+     * @param estadoTurno   estado exacto a filtrar
+     * @param page          número de página, 0 por defecto
+     * @param empleadoEmail email del empleado autenticado
+     * @return página de resúmenes con el total de turnos asignados
+     */
     @PreAuthorize("hasRole('EMPLEADO')")
     @GetMapping("/de-sucursal/{sucursalId}/propios/paginado")
     public ResponseEntity<?> listarTurnosPropiosDeSucursalPaginados(
@@ -161,7 +263,16 @@ public class TurnoController {
                 sucursalId, empleadoEmail, estadoTurno, page));
     }
 
-    /** Agenda diaria de turnos asignados al empleado en la sucursal (por día). */
+    /**
+     * Agenda del día para los turnos asignados al empleado en la sucursal, sin
+     * las reservas superpuestas por una más reciente.
+     *
+     * @param sucursalId    sucursal consultada
+     * @param fecha         día de la agenda
+     * @param estadoTurno   estado exacto a filtrar
+     * @param empleadoEmail email del empleado autenticado
+     * @return turnos visibles del día
+     */
     @PreAuthorize("hasRole('EMPLEADO')")
     @GetMapping("/de-sucursal/{sucursalId}/propios/agenda-dia")
     public ResponseEntity<?> listarAgendaPropiaSucursalDia(
@@ -174,6 +285,16 @@ public class TurnoController {
                 sucursalId, empleadoEmail, fecha, estadoTurno));
     }
 
+    /**
+     * Fechas del rango con turnos asignados al empleado en esa sucursal y estado.
+     *
+     * @param sucursalId    sucursal consultada
+     * @param desde         primer día del rango (inclusive)
+     * @param hasta         último día del rango (inclusive)
+     * @param estadoTurno   estado exacto a filtrar
+     * @param empleadoEmail email del empleado autenticado
+     * @return fechas ordenadas con turnos del empleado
+     */
     @PreAuthorize("hasRole('EMPLEADO')")
     @GetMapping("/de-sucursal/{sucursalId}/propios/agenda-dias")
     public ResponseEntity<?> listarDiasAgendaPropiaSucursal(
@@ -187,6 +308,14 @@ public class TurnoController {
     }
 
 
+    /**
+     * Detalle del turno para el empleador de la sucursal o el empleado asignado,
+     * con el estado actual de empleado y sucursal aunque estén dados de baja.
+     *
+     * @param turnoId   turno consultado
+     * @param userEmail email del empleador o del empleado asignado
+     * @return detalle del turno con datos históricos de la sucursal
+     */
     @PreAuthorize("hasAnyRole('EMPLEADOR','EMPLEADO')")
     @GetMapping("/de-sucursal/detalles/{turnoId}")
     public ResponseEntity<?> verDetallesTurnosPorSucursal(
@@ -198,6 +327,13 @@ public class TurnoController {
     }
 
 
+    /**
+     * Primeros 10 turnos del cliente autenticado, sin filtro de estado y ordenados
+     * por fecha y id descendente.
+     *
+     * @param clienteEmail email del cliente autenticado
+     * @return resúmenes de la primera página
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @GetMapping("/propios")
     public ResponseEntity<?> listarTurnosPropios(@AuthenticationPrincipal String clienteEmail) {
@@ -205,7 +341,15 @@ public class TurnoController {
         return ResponseEntity.ok().body(turnoService.listarTurnosPorCliente(clienteEmail));
     }
 
-    /** Mis turnos paginados: 10 por pagina, filtro opcional y orden actual. */
+    /**
+     * Turnos del cliente paginados: 10 por página, con filtro de estado opcional
+     * y el total calculado con ese mismo filtro.
+     *
+     * @param clienteEmail email del cliente autenticado
+     * @param page         número de página, 0 por defecto
+     * @param estadoTurno  estado a filtrar, o null para todos
+     * @return página de resúmenes con el total coherente con el filtro
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @GetMapping("/propios/paginado")
     public ResponseEntity<?> listarTurnosPropiosPaginados(
@@ -217,7 +361,15 @@ public class TurnoController {
                 turnoService.listarTurnosPorClientePaginado(clienteEmail, estadoTurno, page));
     }
 
-    /** Agenda diaria del cliente: turnos del día seleccionado (consulta por fecha, sin cargar el mes). */
+    /**
+     * Agenda del día del cliente: turnos en el estado indicado, consultados por
+     * rango de fecha y sin las reservas superpuestas por una más reciente.
+     *
+     * @param clienteEmail email del cliente autenticado
+     * @param fecha        día de la agenda
+     * @param estadoTurno  estado exacto a filtrar
+     * @return turnos visibles del día
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @GetMapping("/propios/agenda-dia")
     public ResponseEntity<?> listarAgendaPropiaDia(
@@ -229,6 +381,15 @@ public class TurnoController {
                 turnoService.listarAgendaClientePorDia(clienteEmail, fecha, estadoTurno));
     }
 
+    /**
+     * Fechas del rango con turnos del cliente en el estado indicado.
+     *
+     * @param clienteEmail email del cliente autenticado
+     * @param desde        primer día del rango (inclusive)
+     * @param hasta        último día del rango (inclusive)
+     * @param estadoTurno  estado exacto a filtrar
+     * @return fechas ordenadas con turnos del cliente
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @GetMapping("/propios/agenda-dias")
     public ResponseEntity<?> listarDiasAgendaPropia(
@@ -242,6 +403,14 @@ public class TurnoController {
     }
 
 
+    /**
+     * Detalle de un turno del cliente autenticado, con el plazo de pago que le
+     * corresponde según la fecha de la reserva.
+     *
+     * @param turnoId      turno consultado
+     * @param clienteEmail email del cliente propietario del turno
+     * @return detalle del turno con datos actuales del empleado y de la sucursal
+     */
     @PreAuthorize("hasAnyRole('CLIENTE')")
     @GetMapping("/propios/detalles/{turnoId}")
     public ResponseEntity<?> verDetallesTurnosPropios(
@@ -253,6 +422,15 @@ public class TurnoController {
     }
 
 
+    /**
+     * Publica la reseña del cliente en un turno REALIZADO que todavía no tiene
+     * reseña; el evento avisa al empleado asignado.
+     *
+     * @param turnoId      turno realizado que se reseña
+     * @param resenia      puntuación y comentario validados
+     * @param clienteEmail email del cliente propietario del turno
+     * @return confirmación de la reseña guardada
+     */
     @PreAuthorize("hasRole('CLIENTE')")
     @PostMapping("/{turnoId}/resenia")
     public ResponseEntity<?> reseniarTurnoPropio(@PathVariable("turnoId") Integer turnoId,

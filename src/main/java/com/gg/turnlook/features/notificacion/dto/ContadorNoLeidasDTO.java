@@ -10,5 +10,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ContadorNoLeidasDTO {
 
+    /** Cantidad de notificaciones propias pendientes de lectura. */
     private long noLeidas;
 }

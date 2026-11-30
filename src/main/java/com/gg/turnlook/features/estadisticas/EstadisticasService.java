@@ -22,9 +22,16 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/**
+ * Agrega turnos, altas de usuarios y altas de sucursales para los gráficos.
+ * Los datos se agrupan en memoria a partir de consultas agregadas; los campos
+ * sin soporte en el modelo (ocupación, ingresos, inasistencias) se devuelven
+ * explícitamente como no disponibles en lugar de estimarlos.
+ */
 @Service
 @RequiredArgsConstructor
 public class EstadisticasService {
+    /** Únicos roles con altas representadas en el gráfico administrativo. */
     private static final List<ERol> ROLES_GRAFICO = List.of(ERol.CLIENTE, ERol.EMPLEADOR, ERol.EMPLEADO);
 
     private final TurnoRepository turnoRepository;
@@ -32,6 +39,20 @@ public class EstadisticasService {
     private final UsuarioRepository usuarioRepository;
     private final SucursalRepository sucursalRepository;
 
+    /**
+     * Estadísticas de una sucursal para su empleador: turnos por estado y
+     * periodo, demanda por servicio y tasa de cancelación. La consulta de
+     * turnos usa el rango [desde, hasta+1) para incluir el día final completo.
+     *
+     * @param sucursalId sucursal consultada
+     * @param empleadorEmail correo de la sesión autenticada
+     * @param desde fecha inicial inclusiva
+     * @param hasta fecha final inclusiva
+     * @param agrupacion DIA, SEMANA o MES; por defecto DIA
+     * @return estadísticas de la sucursal con los datos no disponibles marcados
+     * @throws BadRequestException si el rango o la agrupación son inválidos
+     * @throws ForbiddenException si el empleador no administra esa sucursal
+     */
     public EstadisticasResponseDTO obtener(Integer sucursalId, String empleadorEmail,
                                             LocalDate desde, LocalDate hasta, String agrupacion) {
         String intervalo = validarFiltros(desde, hasta, agrupacion);
@@ -82,6 +103,8 @@ public class EstadisticasService {
                                 e.getKey(), e.getValue()[0], e.getValue()[1],
                                 tasa(e.getValue()[0], e.getValue()[1])))
                         .toList();
+        // Estos tres datos no se infieren: el modelo no guarda jornadas ni
+        // disponibilidad histórica, transacciones de pago ni inasistencias.
         var noDisponibleOcupacion = new EstadisticasResponseDTO.DatoNoDisponible(false,
                 "No se registran horarios laborales por empleado ni bloques de disponibilidad históricos.");
         var noDisponibleIngresos = new EstadisticasResponseDTO.DatoNoDisponible(false,
@@ -96,6 +119,16 @@ public class EstadisticasService {
                 noDisponibleOcupacion, noDisponibleIngresos, noDisponibleAusencias);
     }
 
+    /**
+     * Estadísticas globales para administración: turnos por estado, altas de
+     * usuarios por rol, altas de sucursales y estado actual de estas últimas.
+     *
+     * @param desde fecha inicial inclusiva
+     * @param hasta fecha final inclusiva
+     * @param agrupacion DIA, SEMANA o MES; por defecto DIA
+     * @return estadísticas globales agrupadas por periodo
+     * @throws BadRequestException si el rango o la agrupación son inválidos
+     */
     public EstadisticasResponseDTO.Admin obtenerParaAdmin(LocalDate desde, LocalDate hasta,
                                                            String agrupacion) {
         String intervalo = validarFiltros(desde, hasta, agrupacion);
@@ -149,6 +182,16 @@ public class EstadisticasService {
                 new EstadisticasResponseDTO.Sucursales(altasSucursalesDTO, activas, inactivas));
     }
 
+    /**
+     * Valida rango y agrupación y normaliza esta última a mayúsculas.
+     *
+     * @param desde fecha inicial
+     * @param hasta fecha final
+     * @param agrupacion agrupación solicitada, o null para DIA
+     * @return la agrupación normalizada
+     * @throws BadRequestException si el rango es inverso, supera 366 días o la
+     *         agrupación no es DIA, SEMANA o MES
+     */
     private static String validarFiltros(LocalDate desde, LocalDate hasta, String agrupacion) {
         if (desde == null || hasta == null || desde.isAfter(hasta)) {
             throw new BadRequestException("El rango de fechas es inválido");
@@ -163,18 +206,26 @@ public class EstadisticasService {
         return intervalo;
     }
 
+    /** @return mapa con todos los estados de turno inicializados en cero. */
     private static Map<EstadoTurno, Long> estadosVacios() {
         Map<EstadoTurno, Long> estados = new EnumMap<>(EstadoTurno.class);
         for (EstadoTurno estado : EstadoTurno.values()) estados.put(estado, 0L);
         return estados;
     }
 
+    /** @return mapa con los roles del gráfico inicializados en cero. */
     private static Map<ERol, Long> rolesVacios() {
         Map<ERol, Long> roles = new EnumMap<>(ERol.class);
         ROLES_GRAFICO.forEach(rol -> roles.put(rol, 0L));
         return roles;
     }
 
+    /**
+     * Calcula la clave del periodo: fecha para DIA, lunes de la semana para
+     * SEMANA y "YYYY-MM" para MES.
+     *
+     * @return clave ordenable lexicográficamente dentro de una misma agrupación
+     */
     private static String periodo(LocalDate fecha, String agrupacion) {
         return switch (agrupacion) {
             case "SEMANA" -> fecha.with(java.time.DayOfWeek.MONDAY).toString();
@@ -183,6 +234,11 @@ public class EstadisticasService {
         };
     }
 
+    /**
+     * @param cantidad número de casos (cancelaciones)
+     * @param total total de turnos concluidos
+     * @return porcentaje con dos decimales, o cero si el total es cero
+     */
     private static BigDecimal tasa(long cantidad, long total) {
         return total == 0 ? BigDecimal.ZERO.setScale(2)
                 : BigDecimal.valueOf(cantidad).multiply(BigDecimal.valueOf(100))

@@ -11,6 +11,7 @@ import net.minidev.json.annotate.JsonIgnore;
 
 
 
+/** Rol del catálogo, compartido por varios usuarios a través de usuario_roles. */
 @Entity
 @Table(name = "roles")
 @Data
@@ -18,20 +19,19 @@ import net.minidev.json.annotate.JsonIgnore;
 @NoArgsConstructor
 public class Rol {
 
-    /// ATRIBUTOS
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
-    /// (PK BDD)
 
+    /** Nombre del perfil, almacenado como texto para que el catálogo sea legible. */
     @Enumerated(EnumType.STRING)
     private ERol rol;
 
+    /** Lado inverso de la relación; no se serializa para evitar ciclos. */
     @ManyToMany(mappedBy = "roles")
     @JsonIgnore
     private Set<Usuario> usuarios = new HashSet<>();
 
-    /// METODOS
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -42,11 +42,13 @@ public class Rol {
 
 
 
+    /** @return el nombre del rol en formato {@link ERol}. */
     public String getNombre(){
         return rol.name();
     }
 
 
+    /** Hash constante: dos roles sin id son distintos y dos con el mismo id son iguales. */
     @Override
     public int hashCode() {
         return getClass().hashCode();

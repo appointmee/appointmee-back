@@ -13,12 +13,17 @@ import lombok.NoArgsConstructor;
 
 
 
+/**
+ * Detalle del turno para empleado o empleador: incluye el estado actual de las
+ * relaciones implicadas, aunque el turno ya esté cerrado.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class TurnoResponseDTO {
 
     private Integer id;
+    /** Momento de creación de la reserva; base del plazo de pago y del desempate de agendas. */
     private LocalDateTime fechaReserva;
     private LocalDateTime fechaTurno;
     private EstadoTurno estadoTurno;

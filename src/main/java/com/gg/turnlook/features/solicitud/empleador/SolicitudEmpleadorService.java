@@ -33,12 +33,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 
+/**
+ * Gestiona el ciclo de vida de las solicitudes para ser empleador.
+ * Un usuario solo puede tener una solicitud PENDIENTE a la vez; al aprobarla se
+ * le otorga el rol EMPLEADOR y se notifica la resolución. El rechazo permite
+ * enviar una nueva solicitud.
+ */
 @Service
 public class SolicitudEmpleadorService {
 
 
-    // El contenedor inicial trae solo las ultimas 3; el historial completo se
-    // navega en paginas de 10.
+    // El contenedor inicial trae solo las últimas 3; el historial completo se
+    // navega en páginas de 10.
     private static final int LIMITE_VISTA_PREVIA = 3;
     private static final int TAMANO_DEFECTO = PaginacionUtil.TAMANO_PAGINA;
     private static final int MOTIVO_MINIMO = 20;
@@ -48,12 +54,24 @@ public class SolicitudEmpleadorService {
     private static final int UBICACIONES_MAXIMAS = 10;
 
 
+    /** Repositorio de solicitudes y consultas de listado. */
     private final SolicitudEmpleadorRepository solicitudEmpleadorRepo;
+    /** Servicio de usuarios, usado para resolver al solicitante y asignar roles. */
     private final UsuarioService usuarioService;
+    /** Servicio de roles, usado para obtener el rol EMPLEADOR. */
     private final RolService rolService;
+    /** Publicador de la notificación de solicitud resuelta. */
     private final NotificacionEventosService notificacionEventosService;
 
 
+    /**
+     * Inicializa el servicio con sus colaboradores.
+     *
+     * @param solicitudEmpleadorRepo repositorio de solicitudes
+     * @param usuarioService servicio de usuarios
+     * @param rolService servicio de roles
+     * @param notificacionEventosService publicador de notificaciones
+     */
     public SolicitudEmpleadorService(SolicitudEmpleadorRepository solicitudEmpleadorRepo, UsuarioService usuarioService, RolService rolService, NotificacionEventosService notificacionEventosService) {
         this.solicitudEmpleadorRepo = solicitudEmpleadorRepo;
         this.usuarioService = usuarioService;
@@ -62,9 +80,17 @@ public class SolicitudEmpleadorService {
     }
 
 
-    /// METODOS
-
-
+    /**
+     * Registra una solicitud para el usuario autenticado con sus ubicaciones.
+     * Valida motivo y ubicaciones, impide una segunda solicitud pendiente y
+     * recorta los textos antes de persistir. El estado y la fecha los asigna
+     * la entidad al persistir.
+     *
+     * @param solicitudEmpleador motivo y ubicaciones propuestas
+     * @param userEmail email del usuario autenticado
+     * @throws BadRequestException si el motivo o las ubicaciones no son válidos
+     * @throws ConflictException si el usuario ya tiene una solicitud pendiente
+     */
     @Transactional
     public void registrarSolicitud(SolicitudEmpleadorCrearDTO solicitudEmpleador,
                                    String userEmail) {
@@ -74,6 +100,8 @@ public class SolicitudEmpleadorService {
 
         Usuario usuario = usuarioService.listarUsuarioPorEmail(userEmail);
 
+        // Solo se bloquea lo pendiente: una solicitud resuelta es histórico y
+        // no impide volver a pedir el rol.
         if (solicitudEmpleadorRepo.existsByUsuarioIdAndEstado(
                 usuario.getId(), EstadoSolicitud.PENDIENTE)) {
 
@@ -83,6 +111,7 @@ public class SolicitudEmpleadorService {
         SolicitudEmpleador solicitudFinal = new SolicitudEmpleador(
                 solicitudEmpleador.getMotivo().trim(), usuario);
 
+        // Cada ubicación se vincula en ambos sentidos y se persiste en cascada.
         for (UbicacionSolicitudDTO ubicacion : solicitudEmpleador.getUbicaciones()) {
             solicitudFinal.agregarUbicacion(new UbicacionSolicitud(
                     ubicacion.getDireccion().trim(),
@@ -95,11 +124,19 @@ public class SolicitudEmpleadorService {
     }
 
 
-    /// Listado administrativo paginado: sin filtro devuelve todos los estados,
-    /// incluidos los historicos. El filtro y el OFFSET/LIMIT se resuelven en
-    /// PostgreSQL; solo se traen los registros de la pagina pedida.
-    /// Los parametros se reciben como texto para responder 400 (y no 500) cuando
-    /// no son numeros enteros.
+    /**
+     * Listado paginado para administración. Sin filtro incluye todos los estados,
+     * incluso los históricos; el filtro y el OFFSET/LIMIT se resuelven en la
+     * consulta, de modo que solo se traen los registros de la página pedida.
+     * Los parámetros llegan como texto para responder 400 y no 500 cuando no
+     * son enteros.
+     *
+     * @param estado filtro opcional por estado, sin distinción de mayúsculas
+     * @param pagina índice de página, 0 por defecto
+     * @param size tamaño solicitado, validado pero no usado: esta vista fija 10
+     * @return página de resúmenes con los metadatos del total filtrado
+     * @throws BadRequestException si el estado, la página o el tamaño son inválidos
+     */
     @Transactional(readOnly = true)
     public PaginaSolicitudesEmpleadorDTO listarSolicitudesAdministrativas(
             String estado, String pagina, String size) {
@@ -109,7 +146,7 @@ public class SolicitudEmpleadorService {
         int tamanoSolicitado = parsearNumero(size, "size", TAMANO_DEFECTO);
         validarPaginacion(numeroPagina, tamanoSolicitado);
 
-        // Tamano fijo de esta historia: solo la pagina es navegable por el cliente.
+        // Tamaño fijo de esta historia: el cliente solo navega la página.
         Page<SolicitudEmpleadorMiniDTO> resultado = solicitudEmpleadorRepo.findMiniAdmin(
                 filtro, PageRequest.of(numeroPagina, PaginacionUtil.TAMANO_PAGINA));
 
@@ -122,6 +159,13 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Vista previa de las solicitudes enviadas por el usuario: las 3 más
+     * recientes y un indicador de que existe más historial.
+     *
+     * @param userEmail email del solicitante autenticado
+     * @return resúmenes recientes, total y bandera de paginación
+     */
     @Transactional(readOnly = true)
     public VistaPreviaDTO<SolicitudEmpleadorMiniDTO> listarSolicitudesPropias(
             String userEmail) {
@@ -135,7 +179,14 @@ public class SolicitudEmpleadorService {
                 resultado.getTotalElements() > LIMITE_VISTA_PREVIA);
     }
 
-    /** Historial completo de solicitudes enviadas: 10 por pagina. */
+    /**
+     * Historial completo de solicitudes enviadas por el usuario, de 10 en 10.
+     *
+     * @param userEmail email del solicitante autenticado
+     * @param pagina índice de página recibido como texto
+     * @return página de resúmenes con metadatos para navegar el historial
+     * @throws BadRequestException si la página no es un entero no negativo
+     */
     @Transactional(readOnly = true)
     public PaginaDTO<SolicitudEmpleadorMiniDTO> listarSolicitudesPropiasPaginadas(
             String userEmail, String pagina) {
@@ -154,6 +205,16 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Devuelve el detalle de una solicitud. Puede verla un administrador o el
+     * usuario que la envió; en caso contrario se deniega el acceso.
+     *
+     * @param solicitudId identificador de la solicitud
+     * @param userEmail email del usuario autenticado
+     * @return detalle con solicitante y ubicaciones propuestas
+     * @throws NotFoundException si la solicitud no existe
+     * @throws ForbiddenException si el usuario no es administrador ni solicitante
+     */
     @Transactional(readOnly = true)
     public SolicitudEmpleadorResponseDTO verDetallesSolicitud(Integer solicitudId,
                                                               String userEmail) {
@@ -164,6 +225,8 @@ public class SolicitudEmpleadorService {
         Usuario usuario = usuarioService.listarUsuarioPorEmail(userEmail);
         Usuario solicitante = sol.getUsuario();
 
+        // Un administrador ve cualquier solicitud; los demás solo la suya.
+        // Si no hay solicitante asociado, no hay propietario que autorice.
         if (!usuarioService.esAdmin(usuario) &&
                 (solicitante == null || !Objects.equals(solicitante.getId(), usuario.getId()))) {
 
@@ -174,6 +237,15 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Convierte la entidad en el detalle de respuesta. El usuario se incluye
+     * solo si la solicitud tiene solicitante, y la foto se resuelve aquí para
+     * no exponer la entidad Imagen.
+     *
+     * @param sol solicitud con usuario y ubicaciones ya cargadas
+     * @param solicitante usuario asociado a la solicitud, puede ser {@code null}
+     * @return detalle listo para la respuesta
+     */
     private SolicitudEmpleadorResponseDTO mapearSolicitud(SolicitudEmpleador sol,
                                                           Usuario solicitante){
 
@@ -194,8 +266,8 @@ public class SolicitudEmpleadorService {
             solicitud.setUsuario(user);
         }
 
-        // Las solicitudes historicas no tienen ubicaciones: devuelven una
-        // coleccion vacia en lugar de fallar.
+        // Las solicitudes históricas no tienen ubicaciones: se devuelve una
+        // colección vacía en lugar de fallar.
         List<UbicacionSolicitudResponseDTO> ubicaciones = sol.getUbicaciones() == null
                 ? List.of()
                 : sol.getUbicaciones().stream()
@@ -209,6 +281,15 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Aprueba una solicitud pendiente: otorga el rol EMPLEADOR al solicitante,
+     * pasa la solicitud a APROBADA y notifica la resolución. El permiso de
+     * administrador se comprueba en el controlador.
+     *
+     * @param solicitudId identificador de la solicitud
+     * @throws NotFoundException si la solicitud no existe
+     * @throws ConflictException si la solicitud ya estaba resuelta
+     */
     @Transactional
     public void aprobarSolicitud(Integer solicitudId) {
 
@@ -218,6 +299,7 @@ public class SolicitudEmpleadorService {
             throw new ConflictException("Solo se pueden aprobar solicitudes pendientes");
         }
 
+        // Este alta de rol es la consecuencia de negocio de la aprobación.
         Rol empleador = rolService.listarPorRol(ERol.EMPLEADOR);
 
         usuarioService.agregarRol(sol.getUsuario(), empleador);
@@ -229,6 +311,15 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Rechaza una solicitud pendiente y notifica al solicitante. No cambia sus
+     * roles; al quedar en RECHAZADA puede enviar una solicitud nueva.
+     * El permiso de administrador se comprueba en el controlador.
+     *
+     * @param solicitudId identificador de la solicitud
+     * @throws NotFoundException si la solicitud no existe
+     * @throws ConflictException si la solicitud ya estaba resuelta
+     */
     @Transactional
     public void rechazarSolicitud(Integer solicitudId) {
 
@@ -245,6 +336,14 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Busca la solicitud por id para aprobarla o rechazarla. No precarga
+     * relaciones: estas operaciones solo necesitan el estado y el usuario.
+     *
+     * @param solicitudId identificador de la solicitud
+     * @return la solicitud encontrada
+     * @throws NotFoundException si no existe
+     */
     private SolicitudEmpleador listarSolicitudEmpleadorPorId(Integer solicitudId) {
 
         return solicitudEmpleadorRepo.findById(solicitudId)
@@ -252,11 +351,20 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Convierte el filtro de estado recibido como texto. Vacío significa sin
+     * filtro y se traduce a {@code null} para la consulta.
+     *
+     * @param estado texto del parámetro {@code estado}, puede ser {@code null}
+     * @return el estado parseado, o {@code null} si no se filtra
+     * @throws BadRequestException si el texto no es un estado conocido
+     */
     private EstadoSolicitud parsearEstado(String estado) {
         if (estado == null || estado.isBlank()) {
             return null;
         }
         try {
+            // Locale.ROOT evita que el locale del servidor altere la conversión.
             return EstadoSolicitud.valueOf(estado.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(
@@ -265,6 +373,15 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Parsea un parámetro numérico de paginación recibido como texto.
+     *
+     * @param valor texto del parámetro
+     * @param nombreParametro nombre usado en el mensaje de error
+     * @param valorPorDefecto valor devuelto si el parámetro está ausente
+     * @return el entero parseado o el valor por defecto
+     * @throws BadRequestException si el texto no es un entero
+     */
     private int parsearNumero(String valor, String nombreParametro, int valorPorDefecto) {
         if (valor == null || valor.isBlank()) {
             return valorPorDefecto;
@@ -278,6 +395,14 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Rechaza índices negativos y tamaños no positivos antes de construir el
+     * {@code PageRequest}, que de otro modo fallaría con un error interno.
+     *
+     * @param pagina índice de página
+     * @param tamano tamaño de página
+     * @throws BadRequestException si la paginación no es válida
+     */
     private void validarPaginacion(int pagina, int tamano) {
         if (pagina < 0) {
             throw new BadRequestException("El parámetro page no puede ser negativo");
@@ -288,6 +413,13 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Valida el motivo en el servicio además de la restricción del DTO, porque
+     * este flujo también puede ser invocado sin pasar por la capa web.
+     *
+     * @param motivo justificación recibida
+     * @throws BadRequestException si está vacío o fuera del rango de longitud
+     */
     private void validarMotivo(String motivo) {
         if (motivo == null || motivo.isBlank()) {
             throw new BadRequestException("El motivo es obligatorio");
@@ -300,8 +432,13 @@ public class SolicitudEmpleadorService {
     }
 
 
-    /// Validacion en servicio ademas de la validacion del DTO: entre 1 y 10
-    /// ubicaciones, ninguna parcial, fuera de rango o con campos vacios.
+    /**
+     * Replica en el servicio las restricciones del DTO: entre 1 y 10 ubicaciones,
+     * ninguna nula, incompleta, con coordenadas fuera de rango o con textos vacíos.
+     *
+     * @param ubicaciones ubicaciones propuestas
+     * @throws BadRequestException si la lista o alguna ubicación no es válida
+     */
     private void validarUbicaciones(List<UbicacionSolicitudDTO> ubicaciones) {
         if (ubicaciones == null || ubicaciones.isEmpty()) {
             throw new BadRequestException("Debe incluir al menos una ubicacion");
@@ -336,6 +473,15 @@ public class SolicitudEmpleadorService {
     }
 
 
+    /**
+     * Comprueba que una coordenada sea finita y esté dentro del rango geográfico.
+     *
+     * @param valor coordenada a validar
+     * @param minimo límite inferior inclusive
+     * @param maximo límite superior inclusive
+     * @param nombre nombre de la coordenada para el mensaje de error
+     * @throws BadRequestException si es nula, NaN, infinita o está fuera de rango
+     */
     private void validarCoordenada(Double valor, double minimo, double maximo, String nombre) {
         if (valor == null || Double.isNaN(valor) || Double.isInfinite(valor)
                 || valor < minimo || valor > maximo) {

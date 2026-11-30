@@ -35,23 +35,43 @@ import org.springframework.stereotype.Service;
 
 
 
+/**
+ * Gestiona las invitaciones que una sucursal envía a un usuario para trabajar
+ * en ella. Solo el invitado puede aceptar o rechazar; la aceptación otorga el
+ * rol EMPLEADO y agrega al usuario a la sucursal. Los listados excluyen las
+ * solicitudes de sucursales dadas de baja.
+ */
 @Service
 public class SolicitudEmpleadoService {
 
 
-    // El contenedor inicial trae 3 o 5 segun el flujo; el historial completo
-    // se navega en paginas de 10.
+    // El contenedor inicial trae 3 o 5 según el flujo; el historial completo
+    // se navega en páginas de 10.
     private static final int LIMITE_VISTA_PREVIA = 5;
     private static final int LIMITE_VISTA_PREVIA_SUCURSAL = 3;
 
 
+    /** Repositorio de invitaciones, con proyecciones y carga del detalle. */
     private final SolicitudEmpleadoRepository solicitudEmpleadoRepo;
+    /** Servicio de sucursales, usado para autorizar y vincular al empleado. */
     private final SucursalService sucursalService;
+    /** Servicio de reseñas, usado para las puntuaciones del detalle. */
     private final ReseniaService reseniaService;
+    /** Servicio de roles, usado para otorgar el rol EMPLEADO. */
     private final RolService rolService;
+    /** Servicio de usuarios, usado para asignar el rol al invitado. */
     private final UsuarioService usuarioService;
 
 
+    /**
+     * Inicializa el servicio con sus colaboradores.
+     *
+     * @param solicitudEmpleadoRepo repositorio de invitaciones
+     * @param sucursalService servicio de sucursales
+     * @param reseniaService servicio de reseñas
+     * @param rolService servicio de roles
+     * @param usuarioService servicio de usuarios
+     */
     public SolicitudEmpleadoService(SolicitudEmpleadoRepository solicitudEmpleadoRepo, SucursalService sucursalService, ReseniaService reseniaService, RolService rolService, UsuarioService usuarioService) {
         this.solicitudEmpleadoRepo = solicitudEmpleadoRepo;
         this.sucursalService = sucursalService;
@@ -61,11 +81,16 @@ public class SolicitudEmpleadoService {
     }
 
 
-    /// METODOS
 
-
-
-    /** Vista previa de las invitaciones enviadas desde una sucursal: 3 registros. */
+    /**
+     * Vista previa de las 3 invitaciones más recientes enviadas por una
+     * sucursal. Requiere que el empleador autenticado sea el de la sucursal.
+     *
+     * @param sucursalId identificador de la sucursal
+     * @param empleadorEmail email del empleador autenticado
+     * @return resúmenes recientes, total e indicador de más historial
+     * @throws ForbiddenException si el empleador no pertenece a la sucursal
+     */
     public VistaPreviaDTO<SolicitudEmpleadoMiniSucursalDTO> listarSolicitudesEnviadas(
             Integer sucursalId, String empleadorEmail) {
 
@@ -80,7 +105,15 @@ public class SolicitudEmpleadoService {
                 resultado.getTotalElements() > LIMITE_VISTA_PREVIA_SUCURSAL);
     }
 
-    /** Historial completo de invitaciones enviadas: 10 por pagina. */
+    /**
+     * Historial completo de invitaciones enviadas por la sucursal, de 10 en 10.
+     *
+     * @param sucursalId identificador de la sucursal
+     * @param empleadorEmail email del empleador autenticado
+     * @param pagina índice de página recibido como texto
+     * @return página de resúmenes con metadatos para navegar el historial
+     * @throws ForbiddenException si el empleador no pertenece a la sucursal
+     */
     public PaginaDTO<SolicitudEmpleadoMiniSucursalDTO> listarSolicitudesEnviadasPaginadas(
             Integer sucursalId, String empleadorEmail, String pagina) {
 
@@ -99,6 +132,12 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Vista previa de las 5 invitaciones más recientes recibidas por el usuario.
+     *
+     * @param userEmail email del invitado autenticado
+     * @return resúmenes recientes, total e indicador de más historial
+     */
     public VistaPreviaDTO<SolicitudEmpleadoMiniPropiaDTO> listarSolicitudesRecibidas(
             String userEmail) {
 
@@ -117,7 +156,13 @@ public class SolicitudEmpleadoService {
                 resultado.getTotalElements() > LIMITE_VISTA_PREVIA);
     }
 
-    /** Historial completo de solicitudes recibidas: 10 por pagina. */
+    /**
+     * Historial completo de invitaciones recibidas, de 10 en 10.
+     *
+     * @param userEmail email del invitado autenticado
+     * @param pagina índice de página recibido como texto
+     * @return página de resúmenes con metadatos para navegar el historial
+     */
     public PaginaDTO<SolicitudEmpleadoMiniPropiaDTO> listarSolicitudesRecibidasPaginadas(
             String userEmail, String pagina) {
 
@@ -135,11 +180,24 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Devuelve el detalle de la invitación. Solo puede verla el usuario invitado
+     * o el empleador de la sucursal; además, la consulta excluye sucursales dadas
+     * de baja.
+     *
+     * @param solicitudId identificador de la invitación
+     * @param userEmail email del usuario autenticado
+     * @return detalle con empleado y sucursal (categoría, fotos y puntuaciones)
+     * @throws NotFoundException si la invitación no existe o su sucursal está inactiva
+     * @throws ForbiddenException si el usuario no es el invitado ni el empleador
+     */
     public SolicitudEmpleadoResponseDTO verDetallesSolicitud(
             Integer solicitudId, String userEmail) {
 
         SolicitudEmpleado solicitud = listarSolicitudPorId(solicitudId);
 
+        // El invitado y el empleador de la sucursal son los únicos que pueden
+        // consultar este detalle, aunque la sucursal sea pública en otros flujos.
         if (!solicitud.getEmpleado().getEmail().equals(userEmail) &&
                 !solicitud.getSucursal().getEmpleador().getEmail().equals(userEmail)) {
             throw new ForbiddenException("No tenes permisos");
@@ -149,6 +207,14 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Convierte la invitación en el DTO de detalle. Las puntuaciones de la
+     * sucursal se obtienen en una sola consulta y los días de apertura se
+     * traducen a nombres para la respuesta.
+     *
+     * @param solicitud invitación con empleado y sucursal precargados
+     * @return detalle listo para la respuesta
+     */
     private SolicitudEmpleadoResponseDTO mapearSolicitud(SolicitudEmpleado solicitud) {
 
         SolicitudEmpleadoResponseDTO solicitudDTO = new SolicitudEmpleadoResponseDTO();
@@ -188,18 +254,41 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Promedio con un decimal, o {@code null} cuando la sucursal no tiene reseñas.
+     *
+     * @param resumen resumen de puntuaciones, puede ser {@code null}
+     * @return promedio redondeado o {@code null}
+     */
     private static Double puntuacionDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? null : resumen.promedioConUnDecimal();
     }
 
 
+    /**
+     * Cantidad de reseñas; cero cuando no hay resumen para la sucursal.
+     *
+     * @param resumen resumen de puntuaciones, puede ser {@code null}
+     * @return cantidad de reseñas
+     */
     private static Long cantidadDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? 0L : resumen.cantidad();
     }
 
 
+    /**
+     * Acepta una invitación pendiente. En una sola transacción otorga el rol
+     * EMPLEADO al invitado, lo agrega a la sucursal y marca la solicitud como
+     * APROBADA. Solo el invitado puede aceptarla.
+     *
+     * @param solicitudId identificador de la invitación
+     * @param userEmail email del invitado autenticado
+     * @throws NotFoundException si la invitación no existe o su sucursal está inactiva
+     * @throws ForbiddenException si el usuario no es el invitado
+     * @throws ConflictException si la invitación ya estaba resuelta
+     */
     @Transactional
     public void aceptarSolicitud(Integer solicitudId, String userEmail) {
 
@@ -213,6 +302,7 @@ public class SolicitudEmpleadoService {
             throw new ConflictException("Solo se pueden aceptar solicitudes pendientes");
         }
 
+        // El rol es global; la pertenencia a la sucursal se registra aparte.
         Rol empleado = rolService.listarPorRol(ERol.EMPLEADO);
 
         usuarioService.agregarRol(solicitud.getEmpleado(), empleado);
@@ -224,6 +314,16 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Rechaza una invitación pendiente sin cambiar roles ni vincular al usuario
+     * a la sucursal. Solo el invitado puede rechazarla.
+     *
+     * @param solicitudId identificador de la invitación
+     * @param userEmail email del invitado autenticado
+     * @throws NotFoundException si la invitación no existe o su sucursal está inactiva
+     * @throws ForbiddenException si el usuario no es el invitado
+     * @throws ConflictException si la invitación ya estaba resuelta
+     */
     public void rechazarSolicitud(Integer solicitudId, String userEmail) {
 
         SolicitudEmpleado solicitud = listarSolicitudPorId(solicitudId);
@@ -241,6 +341,14 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Resuelve la sucursal y comprueba que el email pertenezca a su empleador.
+     *
+     * @param sucursalId identificador de la sucursal
+     * @param empleadorEmail email del usuario autenticado
+     * @return la sucursal autorizada
+     * @throws ForbiddenException si el usuario no es el empleador de la sucursal
+     */
     private Sucursal sucursalAutorizada(Integer sucursalId, String empleadorEmail) {
         Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
         if (!sucursalService.esEmpleadorAca(sucursal, empleadorEmail)) {
@@ -250,6 +358,14 @@ public class SolicitudEmpleadoService {
     }
 
 
+    /**
+     * Busca la invitación por id precargando las relaciones que usan el detalle
+     * y la decisión. La consulta excluye sucursales inactivas.
+     *
+     * @param solicitudId identificador de la invitación
+     * @return la invitación encontrada
+     * @throws NotFoundException si no existe o su sucursal está dada de baja
+     */
     private SolicitudEmpleado listarSolicitudPorId(Integer solicitudId) {
 
         // Consulta anterior a la optimización. Reemplazada por findByIdConDetalle.

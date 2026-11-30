@@ -12,9 +12,10 @@ import java.util.Map;
 import java.util.Set;
 
 
-// Utilidades para convertir los dias de la semana de una sucursal entre el enum
-// DayOfWeek (base de datos / entidad) y los Strings que viajan por la API.
-
+/**
+ * Utilidades de conversión y validación de días de semana para la API y persistencia.
+ * Centraliza alias aceptados, orden semanal y reglas distintas entre días de apertura y días laborables.
+ */
 public final class DiasSemanaUtil {
 
 

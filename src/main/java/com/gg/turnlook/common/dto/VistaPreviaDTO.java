@@ -5,7 +5,12 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** Contenedor inicial de un listado: solo los primeros registros y si hay mas. */
+/**
+ * Contenedor de vista previa para listados con carga progresiva.
+ * Incluye los primeros registros y un indicador de si existen más elementos.
+ *
+ * @param <T> tipo de elemento contenido en la vista previa
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

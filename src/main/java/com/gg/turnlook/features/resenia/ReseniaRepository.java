@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 
 
+/** Consultas de reseñas y agregados de puntuación por sucursal, servicio y empleado. */
 public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
 
     /**
@@ -50,6 +51,10 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
             Pageable pageable);
 
 
+    /**
+     * @param sucursalId sucursal a consultar
+     * @return promedio de todas sus reseñas, o null si no tiene
+     */
     @Query("""
                 SELECT AVG(r.puntuacion)
                 FROM Resenia r
@@ -58,6 +63,10 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     Double promedioPuntuacionesSucursal(Integer sucursalId);
 
 
+    /**
+     * @param servicioId servicio a consultar
+     * @return promedio de sus reseñas, o null si no tiene
+     */
     @Query("""
                 SELECT AVG(r.puntuacion)
                 FROM Resenia r
@@ -66,6 +75,11 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     Double promedioPuntuacionesServicio(Integer servicioId);
 
 
+    /**
+     * @param empleadoId empleado a consultar
+     * @param sucursalId sucursal en la que deben haberse atendido los turnos
+     * @return promedio del empleado en esa sucursal, o null si no tiene reseñas
+     */
     @Query("""
                 SELECT AVG(r.puntuacion)
                 FROM Resenia r
@@ -77,6 +91,10 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
             @Param("sucursalId") Integer sucursalId);
 
 
+    /**
+     * @param sucursalId sucursal a consultar
+     * @return cantidad de reseñas recibidas
+     */
     @Query("""
                 SELECT COUNT(r)
                 FROM Resenia r
@@ -85,6 +103,10 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     Long puntuacionesTotalesSucursal(Integer sucursalId);
 
 
+    /**
+     * @param servicioId servicio a consultar
+     * @return cantidad de reseñas recibidas
+     */
     @Query("""
                 SELECT COUNT(r)
                 FROM Resenia r
@@ -93,6 +115,11 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     Long puntuacionesTotalesServicio(Integer servicioId);
 
 
+    /**
+     * @param empleadoId empleado a consultar
+     * @param sucursalId sucursal en la que deben haberse atendido los turnos
+     * @return cantidad de reseñas del empleado en esa sucursal
+     */
     @Query("""
                 SELECT COUNT(r)
                 FROM Resenia r
@@ -104,13 +131,14 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
             @Param("sucursalId") Integer sucursalId);
 
 
-    // Promedio y cantidad de resenias de varias sucursales en una sola query.
-    // Devuelve una fila por sucursal: [sucursalId, promedio, cantidad].
-    // El join tiene que llegar hasta la sucursal (r.turno.servicio.sucursal) y no
-    // quedarse en el servicio, o el id devuelto seria el del servicio.
-    // Se usa para las listas, donde consultar cada sucursal por separado
-    // multiplicaba las queries por la cantidad de sucursales (N+1).
-
+    /**
+     * Resumen de varias sucursales en una sola consulta, para evitar el N+1 en
+     * las listas. El join llega hasta sucursal (no se queda en servicio) para
+     * que el id devuelto sea el de la sucursal.
+     *
+     * @param sucursalIds sucursales a incluir
+     * @return filas [sucursalId, promedio, cantidad], una por sucursal con reseñas
+     */
     @Query("""
                 SELECT s.id, AVG(r.puntuacion), COUNT(r.id)
                 FROM Resenia r
@@ -121,9 +149,12 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     List<Object[]> resumenPuntuacionesPorSucursal(@Param("sucursalIds") List<Integer> sucursalIds);
 
 
-    // Promedio y cantidad de resenias de varios servicios en una sola query.
-    // Devuelve una fila por servicio: [servicioId, promedio, cantidad].
-
+    /**
+     * Resumen de varios servicios en una sola consulta.
+     *
+     * @param servicioIds servicios a incluir
+     * @return filas [servicioId, promedio, cantidad], una por servicio con reseñas
+     */
     @Query("""
                 SELECT t.servicio.id, AVG(r.puntuacion), COUNT(r.id)
                 FROM Resenia r
@@ -134,10 +165,14 @@ public interface ReseniaRepository extends JpaRepository<Resenia, Integer> {
     List<Object[]> resumenPuntuacionesPorServicio(@Param("servicioIds") List<Integer> servicioIds);
 
 
-    // Promedio y cantidad de resenias de varios empleados en una sola query,
-    // considerando unicamente los turnos atendidos en la sucursal indicada.
-    // Devuelve una fila por empleado: [empleadoId, promedio, cantidad].
-
+    /**
+     * Resumen de varios empleados en una sola consulta, contando únicamente
+     * los turnos atendidos en la sucursal indicada.
+     *
+     * @param empleadoIds empleados a incluir
+     * @param sucursalId sucursal a la que se restringen los turnos
+     * @return filas [empleadoId, promedio, cantidad]
+     */
     @Query("""
                 SELECT t.empleado.id, AVG(r.puntuacion), COUNT(r.id)
                 FROM Resenia r

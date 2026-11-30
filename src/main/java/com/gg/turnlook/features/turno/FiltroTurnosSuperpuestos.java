@@ -17,10 +17,12 @@ import java.util.stream.Collectors;
  * <p>El criterio de creación es {@code fechaReserva} (equivalente a createdAt en el modelo).
  * La comparación nunca cruza grupos: cliente o empleado, según el contexto. Se trabajan
  * componentes conexos de intervalos, por lo que las superposiciones encadenadas se resuelven
- * como un único conjunto.
+ * como un único conjunto. La lista devuelta mantiene el orden de la consulta original:
+ * solo se omiten los turnos ocultos, no se reordenan los visibles.
  */
 public final class FiltroTurnosSuperpuestos {
 
+    /** Por fechaReserva y, si coincide, por id: la reserva posterior prevalece. */
     private static final Comparator<Turno> MAS_RECIENTE =
             Comparator.comparing(Turno::getFechaReserva,
                             Comparator.nullsFirst(Comparator.naturalOrder()))
@@ -30,7 +32,13 @@ public final class FiltroTurnosSuperpuestos {
     private FiltroTurnosSuperpuestos() {
     }
 
-    /** Conserva los turnos del mismo cliente/empleado que no quedan ocultos por uno posterior. */
+    /**
+     * Conserva los turnos de cada grupo que no quedan ocultos por uno posterior.
+     *
+     * @param turnos lista de agenda en el orden devuelto por la consulta
+     * @param grupo  función que devuelve el cliente o el empleado al que pertenece el turno
+     * @return la lista original sin los turnos superpuestos por una reserva más reciente
+     */
     public static List<Turno> conservarVisibles(
             List<Turno> turnos, Function<Turno, Integer> grupo) {
         if (turnos == null || turnos.size() < 2) {
@@ -65,6 +73,9 @@ public final class FiltroTurnosSuperpuestos {
     /**
      * Une intervalos conectados: basta comparar el inicio con el mayor fin del componente.
      * Si el inicio coincide con ese fin, los intervalos son consecutivos y no se superponen.
+     *
+     * @param turnos turnos de un mismo cliente o empleado
+     * @return ids de los turnos que quedan ocultos por el más reciente de cada componente
      */
     private static Set<Integer> descartarEnGrupo(List<Turno> turnos) {
         if (turnos.size() < 2) return Set.of();
@@ -100,6 +111,13 @@ public final class FiltroTurnosSuperpuestos {
         return descartados;
     }
 
+    /**
+     * Marca como ocultos todos los turnos del componente salvo el ganador.
+     *
+     * @param componente  intervalos conectados que compiten entre sí
+     * @param ganador     turno más reciente del componente
+     * @param descartados conjunto acumulado de ids a ocultar
+     */
     private static void descartarComponente(
             List<Turno> componente, Turno ganador, Set<Integer> descartados) {
         if (ganador == null) return;
@@ -110,6 +128,11 @@ public final class FiltroTurnosSuperpuestos {
         }
     }
 
+    /**
+     * @param turno turno cuyo intervalo se quiere acotar
+     * @return fin estimado según la duración del servicio, o el propio inicio si
+     *         la duración no es válida
+     */
     private static LocalDateTime fin(Turno turno) {
         LocalDateTime inicio = turno.getFechaHora();
         if (inicio == null) return null;

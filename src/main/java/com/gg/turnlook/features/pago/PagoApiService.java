@@ -34,7 +34,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Orquestación de consulta, liquidación y reembolso de pagos centralizados. */
+/**
+ * Orquestación de consulta, liquidación y reembolso de pagos centralizados.
+ *
+ * <p>Toda transición de estado se delega en {@link FinancialOperationService} para que quede
+ * registrada en el ledger append-only; este servicio nunca modifica los estados directamente.</p>
+ */
 @Service
 @Transactional(readOnly = true)
 public class PagoApiService {
@@ -60,6 +65,16 @@ public class PagoApiService {
         this.financialOperationService = financialOperationService;
     }
 
+    /**
+     * Lista los pagos visibles según el rol del usuario autenticado.
+     *
+     * <p>El administrador ve todos; el cliente solo los de sus turnos; el resto consulta
+     * las sucursales donde pertenece. Las sucursales inactivas se incluyen para no perder
+     * el historial financiero.</p>
+     *
+     * @param email email del usuario autenticado
+     * @return pagos autorizados, ordenados por la consulta de cada repositorio
+     */
     public List<PagoResponseDTO> listarMios(String email) {
         if (esAdmin()) {
             return pagoRepository.findAll().stream().map(this::mapear).toList();
@@ -74,12 +89,38 @@ public class PagoApiService {
         return pagoRepository.findBySucursalIdIn(sucursales).stream().map(this::mapear).toList();
     }
 
+    /**
+     * Devuelve el detalle financiero de un pago si el usuario tiene permiso de lectura.
+     *
+     * @param pagoId identificador del pago
+     * @param email email del usuario autenticado
+     * @return estado de cobro, liquidación y datos del turno asociado
+     * @throws NotFoundException si el pago no existe
+     * @throws ForbiddenException si el usuario no es cliente, sucursal ni administrador
+     */
     public PagoResponseDTO detalle(Integer pagoId, String email) {
         Pago pago = buscar(pagoId);
         verificarLectura(pago, email);
         return mapear(pago);
     }
 
+    /**
+     * Solicita la transferencia de un pago retenido a la sucursal acreedora.
+     *
+     * <p>La clave {@code payout-} seguida del ID del pago se valida antes de llamar
+     * al proveedor porque
+     * {@link PaymentRelease} la declara única: evita pagos duplicados ante reintentos.
+     * El cambio a {@link SettlementState#RELEASED} se registra en el ledger en la misma
+     * transacción que la orden de pago.</p>
+     *
+     * @param pagoId pago a liquidar
+     * @param email email del empleador o administrador que opera
+     * @param request motivo de la liquidación
+     * @return pago con su estado de liquidación actualizado
+     * @throws NotFoundException si el pago no existe
+     * @throws ForbiddenException si el usuario no puede operar sobre la sucursal
+     * @throws ConflictException si el pago no está retenido o ya se solicitó la liquidación
+     */
     @Transactional
     public PagoResponseDTO liquidar(Integer pagoId, String email, PayoutRequestDTO request) {
         Pago pago = buscar(pagoId);
@@ -118,6 +159,22 @@ public class PagoApiService {
         return mapear(pago);
     }
 
+    /**
+     * Reembolsa total o parcialmente un pago que ya tiene una liquidación registrada.
+     *
+     * <p>La referencia del proveedor se toma de la primera orden del pago. La clave de
+     * idempotencia incluye el importe para que dos reembolsos parciales distintos no se
+     * confundan; el resultado se escribe en el ledger con el estado anterior del pago.</p>
+     *
+     * @param pagoId pago a reembolsar
+     * @param email email del empleador o administrador que opera
+     * @param request monto y motivo del reembolso
+     * @return pago con el estado de liquidación actualizado
+     * @throws NotFoundException si el pago no existe
+     * @throws ForbiddenException si el usuario no puede operar sobre la sucursal
+     * @throws BadRequestException si el monto no es positivo o supera el importe del pago
+     * @throws ConflictException si no hay una liquidación previa o el proveedor no completó el reembolso
+     */
     @Transactional
     public PagoResponseDTO reembolsar(Integer pagoId, String email, RefundRequestDTO request) {
         Pago pago = buscar(pagoId);
@@ -148,11 +205,25 @@ public class PagoApiService {
         return mapear(pago);
     }
 
+    /**
+     * Busca el pago o falla con 404.
+     *
+     * @param pagoId identificador del pago
+     * @return entidad persistida
+     * @throws NotFoundException si no existe
+     */
     private Pago buscar(Integer pagoId) {
         return pagoRepository.findById(pagoId)
                 .orElseThrow(() -> new NotFoundException("Pago no encontrado"));
     }
 
+    /**
+     * Autoriza la lectura a administradores, al cliente del turno o a personal de la sucursal.
+     *
+     * @param pago pago consultado
+     * @param email email del usuario autenticado
+     * @throws ForbiddenException si no hay relación con el pago
+     */
     private void verificarLectura(Pago pago, String email) {
         if (esAdmin()) {
             return;
@@ -167,6 +238,15 @@ public class PagoApiService {
         throw new ForbiddenException("No tenes permisos sobre este pago");
     }
 
+    /**
+     * Limita la liquidación y el reembolso al empleador de la sucursal acreedora o al admin.
+     *
+     * <p>Los empleados comunes pueden consultar, pero no mover fondos.</p>
+     *
+     * @param pago pago a operar
+     * @param email email del usuario autenticado
+     * @throws ForbiddenException si el usuario no tiene permiso de escritura
+     */
     private void verificarEscritura(Pago pago, String email) {
         if (esAdmin() || sucursalService.esEmpleadorAca(pago.getSucursal(), email)) {
             return;
@@ -174,16 +254,29 @@ public class PagoApiService {
         throw new ForbiddenException("Solo el empleador de la sucursal puede operar sobre este pago");
     }
 
+    /** Indica si el usuario autenticado tiene rol de administrador. */
     private boolean esAdmin() {
         return tieneRol("ROLE_ADMINISTRADOR");
     }
 
+    /**
+     * Consulta el rol en el contexto de seguridad, sin depender del tipo de autenticación.
+     *
+     * @param rol autoridad a buscar, por ejemplo {@code ROLE_ADMINISTRADOR}
+     * @return {@code true} si está presente
+     */
     private boolean tieneRol(String rol) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(authority -> rol.equals(authority.getAuthority()));
     }
 
+    /**
+     * Convierte la entidad al contrato público, sin incluir credenciales del proveedor.
+     *
+     * @param pago pago a proyectar
+     * @return DTO con estados financieros y datos del turno
+     */
     private PagoResponseDTO mapear(Pago pago) {
         return new PagoResponseDTO(
                 pago.getId(),

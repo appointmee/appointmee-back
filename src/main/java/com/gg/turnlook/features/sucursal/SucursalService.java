@@ -46,6 +46,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 
 
+/**
+ * Dueño de las operaciones de sucursal: altas y bajas lógicas, modificación,
+ * imágenes, empleados y armado de los DTOs de listado y detalle. Centraliza
+ * también la regla de ubicación (latitud, longitud y Place ID viajan juntos) y
+ * la unicidad del Place ID entre sucursales activas.
+ */
 @Service
 public class SucursalService {
 
@@ -63,6 +69,18 @@ public class SucursalService {
 
 
 
+    /**
+     * @param sucRepo repositorio de sucursales y verificaciones de pertenencia
+     * @param catRepo catálogo de categorías
+     * @param imagenRepo acceso directo a imágenes para resolver las fotos de varios usuarios
+     * @param usuarioService resolución de usuarios por email/id y roles
+     * @param imagenService alta, reemplazo y listado de fotos
+     * @param reseniaService agregación de puntuaciones en una sola consulta
+     * @param gestionEmpleadoService envío de solicitudes de vinculación
+     * @param rolService obtención del rol EMPLEADO
+     * @param turnoBajaService cancelación de turnos por baja o desvinculación
+     * @param diasLaborablesRepo limpieza de la configuración al desvincular
+     */
     public SucursalService(SucursalRepository sucRepo, CategoriaRepository catRepo, ImagenRepository imagenRepo, UsuarioService usuarioService, ImagenService imagenService, ReseniaService reseniaService, GestionEmpleadoService gestionEmpleadoService, RolService rolService, TurnoBajaService turnoBajaService, EmpleadoDiasLaborablesRepository diasLaborablesRepo) {
         this.sucRepo = sucRepo;
         this.catRepo = catRepo;
@@ -77,30 +95,53 @@ public class SucursalService {
     }
 
 
-    /// METODOS
-
-
-    /** Devuelve las categorías con su id para que el frontend pueda enviar categoriaId. */
+    /**
+     * Catálogo persistido de categorías, con sus ids, para que el cliente
+     * pueda enviar {@code categoriaId} en el alta y en el PATCH.
+     *
+     * @return todas las categorías disponibles
+     */
     public java.util.List<com.gg.turnlook.features.sucursal.categoria.Categoria> listarCategoriasConId() {
         return catRepo.findAll();
     }
 
+    /**
+     * Comprueba pertenencia como empleador o empleado con una consulta en la base,
+     * en vez de recorrer la colección lazy de empleados.
+     *
+     * @param userEmail email del usuario
+     * @param sucursal sucursal ya cargada
+     * @return {@code true} si administra o trabaja en la sucursal
+     */
     public boolean enSucursal(String userEmail, Sucursal sucursal) {
-
-        // Consulta anterior a la optimización. Reemplazada por contarUsuarioEnSucursal.
-        // return sucursal.getEmpleador().getEmail().equals(userEmail) ||
-        //         sucursal.getEmpleados().stream()
-        //                 .anyMatch(u -> u.getEmail().equals(userEmail));
         return sucRepo.contarUsuarioEnSucursal(sucursal.getId(), userEmail) > 0;
     }
 
-    /** Pertenencia actual del empleado asignado a un turno de esa sucursal. */
+    /**
+     * Pertenencia actual del empleado asignado a un turno de esa sucursal. A
+     * diferencia de {@link #enSucursal}, compara por id de empleado y consulta
+     * la relación vigente en la tabla puente.
+     *
+     * @param sucursalId sucursal del turno
+     * @param empleadoId empleado asignado
+     * @return {@code false} si falta alguno de los ids o la asignación no existe
+     */
     public boolean empleadoPertenece(Integer sucursalId, Integer empleadoId) {
         if (sucursalId == null || empleadoId == null) return false;
         return sucRepo.existeEmpleadoEnSucursal(sucursalId, empleadoId);
     }
 
-
+    /**
+     * Alta de sucursal. Valida el horario, la dirección y la unicidad del Place
+     * ID antes de persistir; resuelve categoría y empleador, convierte los días
+     * de apertura y crea la foto principal. La ubicación completa la exige el DTO.
+     *
+     * @param sucursal datos validados del alta
+     * @param empleadorEmail email del principal autenticado
+     * @throws BadRequestException si el cierre no es posterior a la apertura
+     * @throws ConflictException si la dirección o el Place ID ya están en uso
+     * @throws NotFoundException si no existe la categoría indicada
+     */
     public void crearSucursal(SucursalCrearDTO sucursal, String empleadorEmail) {
 
         if (!sucursal.getHoraCierre().isAfter(sucursal.getHoraApertura())) {
@@ -136,6 +177,20 @@ public class SucursalService {
     }
 
 
+    /**
+     * PATCH parcial de una sucursal propia. Solo aplica los campos enviados. Si
+     * se envía cualquier dato de ubicación se exigen los tres juntos; cambiar la
+     * dirección de una sucursal que ya tenía ubicación también los exige. El
+     * Place ID se valida contra las activas excepto la propia sucursal.
+     *
+     * @param sucursal campos a modificar; los nulos se ignoran
+     * @param sucursalId sucursal a actualizar
+     * @param empleadorEmail email del presunto empleador
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     * @throws BadRequestException si la ubicación es parcial o el horario queda inválido
+     * @throws ConflictException si la dirección o el Place ID pertenece a otra sucursal
+     * @throws NotFoundException si no existe la categoría indicada
+     */
     public void modificarSucursal(SucursalModificarDTO sucursal,
                                   Integer sucursalId, String empleadorEmail) {
 
@@ -201,11 +256,12 @@ public class SucursalService {
             suc.setGooglePlaceId(googlePlaceId);
         }
 
+        // Se valida al final porque el PATCH puede cambiar apertura y cierre en
+        // dos campos distintos del mismo envío.
         if (!suc.getHoraCierre().isAfter(suc.getHoraApertura())) {
             throw new BadRequestException("El horario de cierre tiene que ser posterior al de apertura");
         }
 
-        // ver si valida bien como ultimo dsp
         if (sucursal.getFotoUrl() != null && !sucursal.getFotoUrl().isBlank()) {
             imagenService.cambiarFotoPerfilSucursal(suc, sucursal.getFotoUrl(), sucursal.getFotoPublicId());
         }
@@ -214,14 +270,26 @@ public class SucursalService {
     }
 
 
-    /// El Place ID viaja tal cual lo devuelve Google; sacar espacios evita que
-    /// el mismo lugar se guarde dos veces con distinta cantidad de espacios.
-
+    /**
+     * Recorta los espacios del Place ID devuelto por Google. El índice parcial
+     * de la base también compara con {@code btrim}; hacerlo aquí evita que un
+     * mismo lugar se guarde dos veces con distinta cantidad de espacios.
+     *
+     * @param googlePlaceId valor recibido, o null
+     * @return valor normalizado, o null
+     */
     private static String normalizarPlaceId(String googlePlaceId) {
         return googlePlaceId == null ? null : googlePlaceId.trim();
     }
 
-
+    /**
+     * Rechaza un Place ID ya usado por otra sucursal activa. En el PATCH se
+     * excluye la propia sucursal para permitir conservar el identificador.
+     *
+     * @param googlePlaceId Place ID ya normalizado
+     * @param idExcluido id de la sucursal modificada, o null en el alta
+     * @throws ConflictException si otra sucursal activa ya lo tiene asignado
+     */
     private void validarPlaceIdUnico(String googlePlaceId, Integer idExcluido) {
 
         boolean existe = idExcluido == null
@@ -234,10 +302,15 @@ public class SucursalService {
     }
 
 
-    /// El indice parcial de PostgreSQL es la ultima linea de defensa; si una
-    /// insercion/concurrencia lo viola, lo traducimos al mismo 409 que el
-    /// chequeo previo en vez de dejar que caiga en el error generico.
-
+    /**
+     * Persiste la sucursal y traduce la violación del índice parcial de
+     * PostgreSQL al mismo conflicto del chequeo previo. El índice es la última
+     * defensa ante inserciones concurrentes; cualquier otra violación de
+     * integridad se propaga sin disfrazarse de conflicto de Place ID.
+     *
+     * @param sucursal entidad gestionada a guardar
+     * @throws ConflictException si la base rechaza el Place ID por duplicado
+     */
     private void guardarConUnicidadDePlaceId(Sucursal sucursal) {
         try {
             sucRepo.save(sucursal);
@@ -253,6 +326,14 @@ public class SucursalService {
     }
 
 
+    /**
+     * Galería de la sucursal, restringida a su empleador.
+     *
+     * @param sucursalId sucursal consultada
+     * @param empleadorEmail email del principal autenticado
+     * @return imágenes de la galería
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     public List<ImagenResponseDTO> listarImagenesPorSucursal(Integer sucursalId,
                                                              String empleadorEmail) {
 
@@ -266,6 +347,16 @@ public class SucursalService {
     }
 
 
+    /**
+     * Agrega URLs a la galería respetando el tope de cinco imágenes por
+     * sucursal, contando las ya existentes.
+     *
+     * @param imagenes URLs y public ids a incorporar
+     * @param sucursalId sucursal destino
+     * @param empleadorEmail email del principal autenticado
+     * @throws ConflictException si el total superaría cinco imágenes
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     public void agregarImagenes(ImagenDTO imagenes, Integer sucursalId,
                                 String empleadorEmail) {
 
@@ -287,6 +378,16 @@ public class SucursalService {
 
     }
 
+    /**
+     * Sube una imagen a la galería de la sucursal, también con el límite de cinco.
+     *
+     * @param sucursalId sucursal destino
+     * @param archivo archivo recibido en el multipart
+     * @param empleadorEmail email del principal autenticado
+     * @return imagen creada
+     * @throws ConflictException si ya hay cinco imágenes
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     public ImagenResponseDTO subirImagen(Integer sucursalId, MultipartFile archivo,
                                          String empleadorEmail) {
         Sucursal sucursal = listarSucursalPorId(sucursalId);
@@ -300,6 +401,15 @@ public class SucursalService {
     }
 
 
+    /**
+     * Elimina una imagen de la galería tras comprobar que pertenece a la
+     * sucursal indicada, no solo a cualquier sucursal del empleador.
+     *
+     * @param imagenId imagen a eliminar
+     * @param sucursalId sucursal propietaria esperada
+     * @param empleadorEmail email del principal autenticado
+     * @throws ForbiddenException si no administra la sucursal o la imagen es de otra
+     */
     public void eliminarImagen(Integer imagenId, Integer sucursalId,
                                String empleadorEmail) {
 
@@ -319,6 +429,11 @@ public class SucursalService {
     }
 
 
+    /**
+     * Baja lógica desde el panel administrativo.
+     *
+     * @param sucursalId sucursal a inactivar
+     */
     @Transactional
     public void eliminarSucursal(Integer sucursalId) {
 
@@ -328,6 +443,13 @@ public class SucursalService {
     }
 
 
+    /**
+     * Baja lógica solicitada por el propio empleador.
+     *
+     * @param sucursalId sucursal a inactivar
+     * @param empleadorEmail email del principal autenticado
+     * @throws ForbiddenException si no administra la sucursal
+     */
     @Transactional
     public void borrarSucursalPropia(Integer sucursalId, String empleadorEmail) {
 
@@ -341,9 +463,13 @@ public class SucursalService {
     }
 
 
-    /// La baja no borra los datos de la sucursal: solo la inactiva y libera su
-    /// Google Place ID para que otra sucursal activa pueda usarlo.
-
+    /**
+     * Ejecuta la baja lógica: conserva los datos y el historial, marca la
+     * sucursal como inactiva y libera su Place ID para que otra pueda usarlo.
+     * En la misma transacción cancela los turnos pendientes de la sucursal.
+     *
+     * @param sucursal entidad gestionada a inactivar
+     */
     private void inactivarSucursal(Sucursal sucursal) {
         sucursal.setActivo(false);
         sucursal.setGooglePlaceId(null);
@@ -352,24 +478,38 @@ public class SucursalService {
     }
 
 
+    /**
+     * Listado general sin paginar, ordenado por el ranking 50/50.
+     *
+     * @return sucursales operativas como DTOs de listado
+     */
     public List<SucursalMiniDTO> listarSucursales() {
 
         return mapearSucursalesMini(sucRepo.findOperativas(null, null));
     }
 
-
-    /// Mapea una lista de sucursales a DTOs trayendo las puntuaciones de todas
-    /// en una sola query. La categoria y la foto ya vienen cargadas por el
-    /// @EntityGraph del repository, asi que no hay queries por sucursal.
-
+    /**
+     * Mapea sucursales a DTOs y aplica el ranking. Las puntuaciones de todas se
+     * traen en una sola consulta; categoría y foto ya vienen del EntityGraph del
+     * repositorio, de modo que no hay consultas por sucursal.
+     *
+     * @param sucursales sucursales a mapear
+     * @return DTOs ordenados por puntuación y popularidad
+     */
     public List<SucursalMiniDTO> mapearSucursalesMini(List<Sucursal> sucursales) {
 
         return ordenarSucursalesPorPuntuacionYPopularidad(
                 mapearSucursalesMiniEnOrdenRecibido(sucursales));
     }
 
-    /** Mapea trayendo las puntuaciones en una sola query, pero conserva el
-     * orden recibido. Lo usan las secciones cuyo orden no es el ranking 50/50. */
+    /**
+     * Mapea trayendo las puntuaciones en una sola consulta, pero conserva el
+     * orden recibido. Lo usan las secciones con un criterio propio (nuevas,
+     * vistas recientes, demandadas) en lugar del ranking 50/50.
+     *
+     * @param sucursales sucursales en el orden que debe conservar el DTO
+     * @return DTOs en el mismo orden, con foto y puntuaciones resueltas
+     */
     public List<SucursalMiniDTO> mapearSucursalesMiniEnOrdenRecibido(
             List<Sucursal> sucursales) {
 
@@ -391,26 +531,40 @@ public class SucursalService {
     }
 
 
+    /**
+     * Promedio con un decimal para el DTO; null si la sucursal no tiene reseñas.
+     *
+     * @param resumen agregación de puntuaciones, o null si no hay filas
+     * @return promedio redondeado o null
+     */
     private static Double puntuacionDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? null : resumen.promedioConUnDecimal();
     }
 
-
+    /**
+     * Cantidad de reseñas para el DTO; las sucursales sin reseñas informan 0.
+     *
+     * @param resumen agregación de puntuaciones, o null si no hay filas
+     * @return cantidad de reseñas, nunca null
+     */
     private static Long cantidadDe(ResumenPuntuacion resumen) {
 
         return resumen == null ? 0L : resumen.cantidad();
     }
 
 
-    /// Ordena sucursales combinando puntuacion promedio y popularidad (cantidad de resenias)
-    /// con ponderacion 50/50. Ambas metricas se normalizan a [0, 1] dentro del listado:
-    /// - Puntuacion: (promedio - 1) / 4 cuando hay resenias; 0 si no hay (promedio en escala 1-5).
-    /// - Popularidad: cantidad / maxCantidad del listado; 0 si ninguna tiene resenias.
-    /// Sucursales sin resenias quedan con puntaje 0 (valores nulos/ausentes tratados como 0).
-    /// Desempate determinista: mayor puntaje combinado, luego mayor puntuacion, luego mayor
-    /// cantidad de resenias y finalmente id ascendente.
-
+    /**
+     * Ordena el listado combinando promedio y popularidad con pesos iguales.
+     * Ambas métricas se normalizan dentro del propio listado: el promedio de la
+     * escala 1-5 se convierte en (promedio - 1) / 4 y la cantidad se divide por
+     * la mayor del listado; sin reseñas, cada métrica vale 0. El desempate va
+     * por mayor promedio, mayor cantidad y, por último, id ascendente para que
+     * el orden sea determinista. La ordenación se hace sobre la lista recibida.
+     *
+     * @param sucursales DTOs a ordenar
+     * @return la misma lista ordenada
+     */
     private List<SucursalMiniDTO> ordenarSucursalesPorPuntuacionYPopularidad(
             List<SucursalMiniDTO> sucursales) {
 
@@ -432,6 +586,13 @@ public class SucursalService {
     }
 
 
+    /**
+     * Pondera 50% puntuación normalizada y 50% popularidad relativa al máximo.
+     *
+     * @param sucursal DTO con puntuación y cantidad ya resueltas
+     * @param maxCantidad mayor cantidad de reseñas del listado
+     * @return puntaje combinado en el intervalo [0, 1]
+     */
     private static double puntajeCombinadoSucursal(SucursalMiniDTO sucursal, long maxCantidad) {
 
         double puntuacionNorm = puntuacionNormalizada(sucursal);
@@ -439,7 +600,13 @@ public class SucursalService {
         return 0.5 * puntuacionNorm + 0.5 * popularidadNorm;
     }
 
-
+    /**
+     * Lleva el promedio de 1-5 al intervalo 0-1. Exige cantidad positiva porque
+     * un promedio ausente no debe otorgar puntaje.
+     *
+     * @param sucursal DTO a evaluar
+     * @return promedio normalizado, o 0 si no hay reseñas
+     */
     private static double puntuacionNormalizada(SucursalMiniDTO sucursal) {
 
         if (sucursal.getPuntuacion() == null || cantidadSegura(sucursal) == 0L) {
@@ -448,20 +615,27 @@ public class SucursalService {
         return (sucursal.getPuntuacion() - 1.0) / 4.0;
     }
 
-
+    /**
+     * Evita trabajar con null al contabilizar reseñas.
+     *
+     * @param sucursal DTO a evaluar
+     * @return cantidad de reseñas, 0 si el DTO no la trae
+     */
     private static long cantidadSegura(SucursalMiniDTO sucursal) {
 
         return sucursal.getCantidadPuntuaciones() == null ? 0L : sucursal.getCantidadPuntuaciones();
     }
 
-
-    // ver si hago endpoint para listar sucursales eliminadas (no creo)
-
-
+    /**
+     * Detalle de una sucursal activa. Usa la consulta con todas las relaciones
+     * inicializadas para no pagar lazy loads durante el mapeo.
+     *
+     * @param id id de la sucursal
+     * @return DTO completo
+     * @throws NotFoundException si no existe o está inactiva
+     */
     public SucursalResponseDTO verSucursalPorId(Integer id) {
 
-        // Consulta anterior a la optimización. Reemplazada por findByIdConDetalle.
-        // Sucursal sucursal = listarSucursalPorId(id);
         Sucursal sucursal = sucRepo.findByIdConDetalle(id)
                 .orElseThrow(() -> new NotFoundException("No se encontró la sucursal"));
 
@@ -469,6 +643,14 @@ public class SucursalService {
     }
 
 
+    /**
+     * Convierte la entidad ya cargada con detalle en el DTO de respuesta. Las
+     * puntuaciones se obtienen con el agregador de reseñas y la galería se
+     * resuelve directamente desde la sucursal, sin volver a buscarla.
+     *
+     * @param suc sucursal con categoría, foto, empleador y empleados cargados
+     * @return DTO completo de la sucursal
+     */
     private SucursalResponseDTO mapearSucursal(Sucursal suc) {
 
         SucursalResponseDTO dto = new SucursalResponseDTO();
@@ -499,19 +681,15 @@ public class SucursalService {
         dto.setLongitud(suc.getLongitud());
         dto.setGooglePlaceId(suc.getGooglePlaceId());
 
-        // Consulta anterior a la optimización. Reemplazada por getPuntuacionesSucursales.
-        // dto.setPuntuacion(reseniaService.getPuntuacionPromedioSucursal(suc.getId()));
-        // dto.setCantidadPuntuaciones(reseniaService.getPuntuacionesTotalesSucursal(suc.getId()));
+        // Un único agregado de reseñas provee promedio y cantidad; antes se
+        // hacían dos consultas separadas para el mismo detalle.
         Map<Integer, ResumenPuntuacion> puntuaciones =
                 reseniaService.getPuntuacionesSucursales(List.of(suc.getId()));
         dto.setPuntuacion(puntuacionDe(puntuaciones.get(suc.getId())));
         dto.setCantidadPuntuaciones(cantidadDe(puntuaciones.get(suc.getId())));
 
-        // Se usa la sucursal ya cargada (con su empleador en el EntityGraph) en
-        // vez de volver a buscarla dentro de listarImagenesPorSucursal.
-        // Consulta anterior a la optimización. Reemplazada por listarImagenesPorSucursal de ImagenService.
-        // List<ImagenResponseDTO> imagenes = listarImagenesPorSucursal(suc.getId(),
-        //         suc.getEmpleador().getEmail());
+        // Se reutiliza la sucursal del EntityGraph: el servicio de imágenes
+        // recibe la entidad y no necesita validar permisos ni recargarla.
         List<ImagenResponseDTO> imagenes = imagenService.listarImagenesPorSucursal(suc);
         dto.setImagenes(imagenes);
 
@@ -534,6 +712,14 @@ public class SucursalService {
     }
 
 
+    /**
+     * Listado general filtrado por categoría y/o nombre, con el mismo ranking
+     * 50/50 que el listado sin filtros.
+     *
+     * @param categoria categoría opcional
+     * @param nombre texto opcional; en blanco se trata como ausente
+     * @return sucursales operativas que cumplen los filtros
+     */
     public List<SucursalMiniDTO> filtrarListaSucursales(ECategoria categoria,
                                                         String nombre) {
 
@@ -543,37 +729,57 @@ public class SucursalService {
     }
 
 
+    /**
+     * Sucursales activas donde el usuario es empleador o empleado.
+     *
+     * @param userEmail email del principal autenticado
+     * @return sucursales propias como DTOs de listado
+     */
     public List<SucursalMiniDTO> listarSucursalesPropias(String userEmail){
 
         return mapearSucursalesMini(sucRepo.findSucursalesDondeEsta(userEmail));
     }
 
-
+    /**
+     * Sucursales activas donde el usuario figura solo como empleado.
+     *
+     * @param userEmail email del principal autenticado
+     * @return sucursales en las que trabaja como DTOs de listado
+     */
     public List<SucursalMiniDTO> listarSucursalesComoEmpleado(String userEmail) {
 
         return mapearSucursalesMini(sucRepo.findSucursalesDondeEsEmpleado(userEmail));
     }
 
-
+    /**
+     * Carga una sucursal activa con su empleador inicializado, suficiente para
+     * las validaciones de permisos sin recorrer la colección de empleados.
+     *
+     * @param id id de la sucursal
+     * @return sucursal cargada
+     * @throws NotFoundException si no existe o está inactiva
+     */
     public Sucursal listarSucursalPorId(Integer id) {
-        // Consulta anterior a la optimización. Reemplazada por findByIdConEmpleador.
-        // return sucRepo.findById(id).
-        //         orElseThrow(() -> new NotFoundException("No se encontró la sucursal"));
         return sucRepo.findByIdConEmpleador(id).
                 orElseThrow(() -> new NotFoundException("No se encontró la sucursal"));
     }
 
 
+    /**
+     * Empleados de la sucursal con datos para el selector de turnos: foto y
+     * puntuación en esa sucursal.
+     *
+     * @param sucursalId sucursal consultada
+     * @return empleados con foto y reseñas correspondientes a esa sucursal
+     */
     public List<EmpleadoResponseDTO> verEmpleadosParaElegir(Integer sucursalId){
 
         Sucursal suc = listarSucursalPorId(sucursalId);
 
-        // ver si falta valid
-
         Set<Usuario> empleados = suc.getEmpleados();
 
-        // Las fotos y las puntuaciones de todos los empleados en una sola query
-        // cada una, en vez de tres por empleado.
+        // Fotos y puntuaciones se resuelven en una consulta cada una, en vez de
+        // una por empleado para cada atributo.
         Map<Integer, Imagen> fotos = imagenesDe(empleados);
 
         Map<Integer, ResumenPuntuacion> puntuaciones =
@@ -591,9 +797,14 @@ public class SucursalService {
     }
 
 
-    /// Trae las fotos de perfil de varios usuarios en una sola query.
-    /// El id de fotoPerfil se puede leer sin cargarlo, asi que no dispara queries.
-
+    /**
+     * Trae las fotos de perfil de varios usuarios en una sola consulta. El id de
+     * la relación LAZY se lee sin inicializarla, por eso recorrer los usuarios
+     * no dispara una consulta por foto.
+     *
+     * @param usuarios usuarios cuyas fotos se necesitan
+     * @return mapa por id de usuario; omite a quienes no tienen imagen cargada
+     */
     private Map<Integer, Imagen> imagenesDe(Set<Usuario> usuarios) {
 
         Map<Integer, Integer> fotoIdPorUsuario = new java.util.HashMap<>();
@@ -626,6 +837,15 @@ public class SucursalService {
     }
 
 
+    /**
+     * Empleados de la sucursal con email y foto, para el panel de administración.
+     * Acceden el empleador de la sucursal o un administrador.
+     *
+     * @param sucursalId sucursal consultada
+     * @param userEmail email del principal autenticado
+     * @return empleados de la sucursal
+     * @throws ForbiddenException si el usuario no tiene ninguno de esos roles
+     */
     public Set<UsuarioResponseDTO> verEmpleados(Integer sucursalId, String userEmail) {
 
         Sucursal suc = listarSucursalPorId(sucursalId);
@@ -649,6 +869,17 @@ public class SucursalService {
     }
 
 
+    /**
+     * Inicia el alta de un empleado enviando una solicitud; la vinculación no
+     * se concreta hasta que el invitado la acepte.
+     *
+     * @param sucursalId sucursal destino
+     * @param userEmail email del candidato
+     * @param empleadorEmail email del empleador que invita
+     * @throws BadRequestException si el empleador intenta agregarse a sí mismo
+     * @throws ForbiddenException si no administra la sucursal
+     * @throws ConflictException si el usuario ya es empleado
+     */
     public void agregarEmpleado(Integer sucursalId, UsuarioEmailDTO userEmail,
                                 String empleadorEmail) {
 
@@ -672,6 +903,17 @@ public class SucursalService {
     }
 
 
+    /**
+     * Desvincula a un empleado de la sucursal. En la misma transacción elimina
+     * su configuración de días laborables —para que no herede la restricción en
+     * una asignación futura— y cancela solo sus turnos de esta sucursal.
+     *
+     * @param sucursalId sucursal de la que se da de baja
+     * @param empleadoId empleado a desvincular
+     * @param empleadorEmail email del principal autenticado
+     * @throws ForbiddenException si no administra la sucursal
+     * @throws ConflictException si el usuario no era empleado de la sucursal
+     */
     @Transactional
     public void eliminarEmpleado(Integer sucursalId, Integer empleadoId,
                                  String empleadorEmail) {
@@ -697,12 +939,21 @@ public class SucursalService {
         diasLaborablesRepo.findConfiguracion(sucursalId, empleadoId)
                 .ifPresent(diasLaborablesRepo::delete);
 
-        // La baja de la relación no afecta los turnos que el empleado tenga en
-        // otras sucursales.
+        // La cancelación está acotada a esta sucursal: los turnos que el
+        // empleado tenga en otras no se tocan.
         turnoBajaService.cancelarPorDesvinculacion(empleado.getId(), sucursal.getId());
     }
 
 
+    /**
+     * Agrega al empleador como empleado de su propia sucursal. Si todavía no
+     * tiene el rol EMPLEADO, se lo incorpora antes de crear la vinculación.
+     *
+     * @param sucursalId sucursal en la que quiere trabajar
+     * @param empleadorEmail email del principal autenticado
+     * @throws ForbiddenException si no administra la sucursal
+     * @throws ConflictException si ya estaba dado de alta como empleado
+     */
     @Transactional
     public void convertirmeEnEmpleado(Integer sucursalId, String empleadorEmail){
 
@@ -729,15 +980,28 @@ public class SucursalService {
     }
 
 
+    /**
+     * Compara directamente el email del empleador ya cargado en la sucursal.
+     * Se usa después de {@link #listarSucursalPorId}, que trae esa relación.
+     *
+     * @param sucursal sucursal con empleador inicializado
+     * @param empleadorEmail email del principal autenticado
+     * @return {@code true} si es el empleador de la sucursal
+     */
     public boolean esEmpleadorAca(Sucursal sucursal, String empleadorEmail) {
 
         return sucursal.getEmpleador().getEmail().equals(empleadorEmail);
     }
 
-
+    /**
+     * Persiste una vinculación ya aceptada por el empleado. No revalida permisos
+     * ni pertenencia: el solicitante ya resolvió la solicitud antes de llamar.
+     *
+     * @param empleadoNuevo usuario a agregar a la colección
+     * @param sucursal sucursal gestionada a actualizar
+     */
     public void guardarEmpleado(Usuario empleadoNuevo, Sucursal sucursal){
 
-        // ver si valido algo mas
         sucursal.getEmpleados().add(empleadoNuevo);
 
         sucRepo.save(sucursal);

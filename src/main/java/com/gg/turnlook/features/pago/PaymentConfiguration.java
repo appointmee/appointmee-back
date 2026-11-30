@@ -38,6 +38,7 @@ public class PaymentConfiguration {
     @EqualsAndHashCode.Exclude
     private Sucursal sucursal;
 
+    /** Código del adaptador seleccionado para la sucursal. */
     @Column(name = "provider_code", nullable = false, length = 30)
     private String providerCode = "MERCADOPAGO";
 
@@ -45,10 +46,12 @@ public class PaymentConfiguration {
     @Column(name = "enabled_methods", length = 500)
     private String enabledMethods = "credit_card,debit_card,account_money";
 
+    /** Sandbox o producción; define con qué credenciales opera el adaptador. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PaymentEnvironment environment = PaymentEnvironment.TEST;
 
+    /** Permite deshabilitar un proveedor sin borrar su configuración histórica. */
     @Column(nullable = false)
     private boolean active = true;
 }

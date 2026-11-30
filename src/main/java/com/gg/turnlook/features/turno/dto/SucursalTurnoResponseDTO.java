@@ -20,6 +20,8 @@ public class SucursalTurnoResponseDTO {
     private String nombre;
     private String direccion;
     private String telefono;
+    /** Nombre de la categoría; null si la sucursal no tiene categoría asignada. */
     private String categoria;
+    /** URL resuelta de la foto de perfil; null si la sucursal no tiene imagen. */
     private String fotoPerfil;
 }

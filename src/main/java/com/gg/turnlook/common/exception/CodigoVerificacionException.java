@@ -2,6 +2,9 @@ package com.gg.turnlook.common.exception;
 
 import com.gg.turnlook.auth.dto.EstadoVerificacionResponse;
 
+/**
+ * Excepción del flujo de verificación de email con código de error y estado actual para que el cliente pueda reaccionar sin perder contexto.
+ */
 public class CodigoVerificacionException extends BadRequestException {
     private final String code;
     private final EstadoVerificacionResponse estado;
