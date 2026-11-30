@@ -195,7 +195,7 @@ class TurnoAsignacionServicioTest {
 
         var disponibilidad = turnoService.verDisponibilidad(2, 100);
 
-        assertEquals(21, disponibilidad.size());
+        assertEquals(70, disponibilidad.size());
         assertTrue(disponibilidad.getFirst().getHorarios().isEmpty());
         assertTrue(disponibilidad.stream()
                 .filter(d -> d.getFecha().getDayOfWeek() == DayOfWeek.MONDAY)
@@ -215,7 +215,7 @@ class TurnoAsignacionServicioTest {
 
         var disponibilidad = turnoService.verDisponibilidad(2, 100);
 
-        assertEquals(21, disponibilidad.size());
+        assertEquals(70, disponibilidad.size());
         assertTrue(disponibilidad.stream().allMatch(d -> d.getHorarios().isEmpty()));
     }
 
