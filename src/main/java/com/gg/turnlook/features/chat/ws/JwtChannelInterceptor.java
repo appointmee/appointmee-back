@@ -40,6 +40,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     /** Extrae el id de conversación tanto de destinos de envío (/app) como de suscripción (/topic). */
     private static final Pattern DESTINO_CONVERSACION =
             Pattern.compile("/(?:app|topic)/conversaciones/(\\d+)");
+    /** Canal privado de notificaciones: solo su dueño puede suscribirse. */
+    private static final Pattern DESTINO_NOTIFICACIONES =
+            Pattern.compile("/topic/notificaciones/([^/]+)");
 
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepo;
@@ -74,6 +77,13 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         String email = emailDe(accessor);
         if (email == null) {
                 throw new AccessDeniedException("Sesión WebSocket no autenticada");
+        }
+        // El canal de notificaciones es privado por email: otro usuario no puede
+        // leer los avisos ajenos aunque conozca su dirección.
+        String emailNotificaciones = extraerEmailNotificaciones(accessor.getDestination());
+        if (emailNotificaciones != null
+                && !emailNotificaciones.equalsIgnoreCase(email.trim())) {
+                throw new AccessDeniedException("No podés suscribirte a notificaciones ajenas");
         }
         // Validar la participación aquí evita suscribirse a un tema ajeno o inyectar mensajes
         // en una conversación en la que el usuario no fue habilitado.
@@ -151,7 +161,7 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     /**
      * Extrae el id de conversación de los destinos que deben controlarse. Los destinos
-     * sin ese patrón (por ejemplo, notificaciones) no requieren comprobación de participación.
+     * de notificaciones se validan por email con {@link #extraerEmailNotificaciones(String)}.
      *
      * @param destino destino STOMP del frame
      * @return id de conversación, o {@code null} si el destino no es de un chat
@@ -162,5 +172,20 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         }
         Matcher matcher = DESTINO_CONVERSACION.matcher(destino);
         return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    /**
+     * Extrae el email del canal privado de notificaciones. El backend publica en
+     * {@code /topic/notificaciones/<email>}; solo esa cuenta debe poder escucharlo.
+     *
+     * @param destino destino STOMP del frame
+     * @return email del destinatario, o {@code null} si no es un canal de notificaciones
+     */
+    private String extraerEmailNotificaciones(String destino) {
+        if (destino == null) {
+            return null;
+        }
+        Matcher matcher = DESTINO_NOTIFICACIONES.matcher(destino);
+        return matcher.find() ? matcher.group(1) : null;
     }
 }
