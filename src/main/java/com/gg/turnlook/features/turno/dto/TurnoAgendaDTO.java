@@ -21,7 +21,7 @@ public class TurnoAgendaDTO {
     private LocalDateTime fechaHora;
     private EstadoTurno estadoTurno;
 
-    /** Empleado asignado (nombre/apellido). */
+    /** Empleado asignado (nombre/apellido); el id permite agrupar turnos por columna. */
     private String empleadoNombre;
     private String empleadoApellido;
     private Integer empleadoId;

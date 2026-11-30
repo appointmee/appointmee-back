@@ -12,12 +12,19 @@ import lombok.Data;
 
 
 
+/**
+ * Datos necesarios para reservar: inicio deseado, empleado y servicio.
+ *
+ * <p>La duración y la sucursal se derivan del servicio en el backend; el cliente
+ * no las envía.</p>
+ */
 @Data
 public class TurnoCrearDTO {
 
 
 
     @NotNull(message = "La fecha y hora son obligatorias")
+    /** Inicio del turno: sin segundos y alineado con la apertura de la sucursal. */
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm")
     private LocalDateTime fechaHora;
 

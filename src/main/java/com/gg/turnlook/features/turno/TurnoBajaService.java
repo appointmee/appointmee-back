@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TurnoBajaService {
 
+    /** Únicos estados que aún pueden cancelarse; los demás se conservan como histórico. */
     static final List<EstadoTurno> ESTADOS_CANCELABLES =
             List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
 
@@ -32,22 +33,38 @@ public class TurnoBajaService {
     private final TurnoRepository turnoRepo;
     private final NotificacionEventosService notificacionEventosService;
 
-    /** Baja lógica global del empleado: alcanza todos sus turnos cancelables. */
+    /**
+     * Cancela los turnos cancelables asignados al empleado, en cualquier sucursal y fecha.
+     *
+     * @param empleadoId empleado dado de baja
+     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
+     */
     @Transactional
     public int cancelarPorBajaEmpleado(Integer empleadoId) {
         return cancelar(turnoRepo.findCancelablesPorEmpleado(
                 empleadoId, ESTADOS_CANCELABLES));
     }
 
-    /** Baja lógica de la sucursal: alcanza todos sus turnos cancelables. */
+    /**
+     * Cancela los turnos cancelables cuyo servicio pertenece a la sucursal dada de baja.
+     *
+     * @param sucursalId sucursal dada de baja
+     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
+     */
     @Transactional
     public int cancelarPorBajaSucursal(Integer sucursalId) {
         return cancelar(turnoRepo.findCancelablesPorSucursal(
                 sucursalId, ESTADOS_CANCELABLES));
     }
 
-    /// Cierre excepcional: alcanza solo los turnos activos de esa sucursal y
-    /// esa fecha, con el mismo tratamiento que cualquier otra baja.
+    /**
+     * Cancela solo los turnos cancelables de la sucursal en la fecha cerrada;
+     * el rango [medianoche, medianoche del día siguiente) incluye toda la jornada.
+     *
+     * @param sucursalId sucursal afectada por el cierre
+     * @param fecha      fecha del cierre excepcional
+     * @return cantidad de turnos cancelados, o 0 si falta algún parámetro
+     */
     @Transactional
     public int cancelarPorCierreExcepcional(Integer sucursalId, LocalDate fecha) {
         if (sucursalId == null || fecha == null) return 0;
@@ -56,13 +73,28 @@ public class TurnoBajaService {
                 ESTADOS_CANCELABLES));
     }
 
-    /** Desvinculación de una relación: sólo los turnos de esa empleado-sucursal. */
+    /**
+     * Cancela solo los turnos cancelables del empleado asignados en esa sucursal;
+     * no alcanza sus turnos en otras sucursales.
+     *
+     * @param empleadoId empleado desvinculado
+     * @param sucursalId sucursal de la que se desvincula
+     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
+     */
     @Transactional
     public int cancelarPorDesvinculacion(Integer empleadoId, Integer sucursalId) {
         return cancelar(turnoRepo.findCancelablesPorEmpleadoYSucursal(
                 empleadoId, sucursalId, ESTADOS_CANCELABLES));
     }
 
+    /**
+     * Aplica la baja a cada turno, revalidando el estado porque la consulta y la
+     * actualización no son atómicas: otro flujo pudo cerrar el turno mientras tanto.
+     * Todos comparten la misma marca de cambio de estado.
+     *
+     * @param turnos candidatos devueltos por el repositorio
+     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
+     */
     private int cancelar(List<Turno> turnos) {
         if (turnos == null || turnos.isEmpty()) return 0;
 
@@ -81,7 +113,11 @@ public class TurnoBajaService {
         return cancelados;
     }
 
-    /** Notificar es secundario: un fallo nunca debe revertir la cancelación. */
+    /**
+     * Notifica la cancelación sin propagar fallos: la baja ya quedó persistida.
+     *
+     * @param turno turno recién cancelado
+     */
     private void notificar(Turno turno) {
         try {
             notificacionEventosService.turnoCancelado(turno);
