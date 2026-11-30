@@ -77,6 +77,24 @@ public class NotificacionController {
     }
 
     /**
+     * Marca como leídas las notificaciones de mensajes de una conversación y devuelve
+     * el contador actualizado. Permite sincronizar el centro de notificaciones cuando
+     * el cliente abre un hilo (US-CHAT-05).
+     *
+     * @param conversacionId conversación abierta
+     * @param email usuario autenticado, extraído del JWT
+     * @return contador de no leídas actualizado
+     */
+    @PatchMapping("/conversacion/{conversacionId}/leido")
+    public ResponseEntity<ContadorNoLeidasDTO> marcarLeidasDeConversacion(
+            @PathVariable("conversacionId") Integer conversacionId,
+            @AuthenticationPrincipal String email) {
+
+        return ResponseEntity.ok(
+                notificacionService.marcarLeidasDeConversacion(email, conversacionId));
+    }
+
+    /**
      * Marca todas las notificaciones propias como leídas; admite el filtro de tipo.
      *
      * @param email usuario autenticado, extraído del JWT

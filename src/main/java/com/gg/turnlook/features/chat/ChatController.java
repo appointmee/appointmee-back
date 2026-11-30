@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.chat;
 
+import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
@@ -51,6 +52,21 @@ public class ChatController {
     public ResponseEntity<List<ConversacionResumenDTO>> listar(
             @AuthenticationPrincipal String email) {
         return ResponseEntity.ok(chatService.listar(email));
+    }
+
+    /**
+     * Acceso al chat desde el detalle de un turno: solo las dos partes del turno
+     * reciben la conversación y su contador de mensajes no leídos.
+     *
+     * @param turnoId turno consultado
+     * @param email usuario autenticado
+     * @return acceso resuelto por el backend
+     */
+    @GetMapping("/turno/{turnoId}/acceso")
+    public ResponseEntity<AccesoChatTurnoDTO> accesoDesdeTurno(
+            @PathVariable("turnoId") Integer turnoId,
+            @AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(chatService.accesoDesdeTurno(turnoId, email));
     }
 
     /**
