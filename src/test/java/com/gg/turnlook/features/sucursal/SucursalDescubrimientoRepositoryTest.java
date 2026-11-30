@@ -310,20 +310,10 @@ class SucursalDescubrimientoRepositoryTest {
     private Sucursal sucursalOperativa(String nombre, ECategoria categoria,
                                        LocalDate fechaCreacion) {
         Sucursal sucursal = sucursal(nombre, categoria, fechaCreacion);
-        Servicio servicio = servicioActivo(sucursal);
-        Usuario empleado = guardarUsuario(
-                "empleado-" + nombre.hashCode() + "@test.com", true);
-        agregarEmpleado(sucursal, empleado);
-        // Las consultas de sucursales operativas exigen servicio activo con
-        // empleado habilitado, no solo empleados vinculados a la sucursal.
-        asignarEmpleado(servicio, empleado);
+        guardarServicio(sucursal, true);
+        agregarEmpleado(sucursal, guardarUsuario(
+                "empleado-" + nombre.hashCode() + "@test.com", true));
         return sucursal;
-    }
-
-    private void asignarEmpleado(Servicio servicio, Usuario empleado) {
-        Servicio administrado = entityManager.find(Servicio.class, servicio.getId());
-        administrado.getEmpleadosHabilitados().add(empleado);
-        entityManager.flush();
     }
 
     private Sucursal sucursal(String nombre, ECategoria categoria,

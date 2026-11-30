@@ -32,19 +32,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:h2:mem:imagen-http;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.show-sql=false",
-        "jwt.secret=local-test-secret-only-32-characters-minimum",
-        "resend.api-key=test",
-        "resend.from=test@example.com",
-        "whatsapp.gateway.url=http://localhost:9999",
-        "whatsapp.gateway.api-key=test",
-        "mercadopago.access-token=test",
         "cloudinary.cloud-name=cloud", "cloudinary.api-key=key", "cloudinary.api-secret=secret"
 })
 class ImagenHttpTest {
