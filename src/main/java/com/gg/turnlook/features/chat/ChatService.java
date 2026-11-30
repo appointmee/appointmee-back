@@ -20,27 +20,72 @@ public class ChatService {
     private final ConversacionService conversacionService;
     private final MensajeService mensajeService;
 
+    /**
+     * Crea (o reutiliza) la conversación de un turno.
+     *
+     * @param dto identificador del turno
+     * @param email email del principal autenticado
+     * @return detalle de la conversación con sus participantes
+     */
     public ConversacionDetalleDTO crear(ConversacionCrearDTO dto, String email) {
         return conversacionService.crear(dto, email);
     }
 
+    /**
+     * Lista los resúmenes de las conversaciones del usuario con la ventana abierta.
+     *
+     * @param email email del principal autenticado
+     * @return resúmenes ordenados por fecha del último mensaje
+     */
     public List<ConversacionResumenDTO> listar(String email) {
         return conversacionService.listar(email);
     }
 
+    /**
+     * Obtiene el detalle de una conversación verificando pertenencia y ventana vigente.
+     *
+     * @param conversacionId conversación consultada
+     * @param email email del principal autenticado
+     * @return detalle con participantes y datos del turno
+     */
     public ConversacionDetalleDTO obtener(Integer conversacionId, String email) {
         return conversacionService.obtener(conversacionId, email);
     }
 
+    /**
+     * Devuelve el historial solicitado; la paginación y los cursores se resuelven en
+     * {@link MensajeService}.
+     *
+     * @param conversacionId conversación consultada
+     * @param beforeId cursor opcional de mensajes anteriores
+     * @param afterId cursor opcional de recuperación tras reconexión
+     * @param size tamaño solicitado de página, acotado por el servicio
+     * @param email email del principal autenticado
+     * @return mensajes en el orden solicitado por el cliente
+     */
     public List<MensajeResponseDTO> listarMensajes(Integer conversacionId, Long beforeId,
                                                   Long afterId, int size, String email) {
         return mensajeService.listar(conversacionId, beforeId, afterId, size, email);
     }
 
+    /**
+     * Persiste un mensaje de forma idempotente y dispara la notificación a la otra parte.
+     *
+     * @param conversacionId conversación destino
+     * @param dto contenido y UUID de idempotencia
+     * @param email email del principal autenticado
+     * @return mensaje persistido o el ya existente para el mismo UUID
+     */
     public MensajeResponseDTO enviar(Integer conversacionId, MensajeCrearDTO dto, String email) {
         return mensajeService.enviar(conversacionId, dto, email);
     }
 
+    /**
+     * Registra la marca de lectura del participante hasta el último mensaje del hilo.
+     *
+     * @param conversacionId conversación consultada
+     * @param email email del principal autenticado
+     */
     public void marcarLeido(Integer conversacionId, String email) {
         mensajeService.marcarLeido(conversacionId, email);
     }

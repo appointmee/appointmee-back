@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Representación pública de un mensaje, compartida por REST y por STOMP. */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -18,6 +19,8 @@ public class MensajeResponseDTO {
     private String autorNombre;
     private String contenido;
     private LocalDateTime fechaCreacion;
+    /** Estado de entrega actualizado por ACK o por la consulta del historial. */
     private EstadoEntrega estadoEntrega;
+    /** UUID original del cliente, para que pueda correlacionar reintentos y confirmaciones. */
     private UUID clienteMensajeId;
 }

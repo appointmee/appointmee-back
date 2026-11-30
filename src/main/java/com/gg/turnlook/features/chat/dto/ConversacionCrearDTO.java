@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Solicitud de alta de una conversación a partir de un turno existente. */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

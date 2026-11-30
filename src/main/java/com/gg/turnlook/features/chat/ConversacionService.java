@@ -36,6 +36,11 @@ public class ConversacionService {
      * Crea la conversación de forma idempotente a partir de un turno.
      * Participan quien lo solicita ({@code turno.cliente}) y quien lo desarrolla
      * ({@code turno.empleado}), que puede ser el empleador de la sucursal.
+     * Solo una de esas dos partes puede crearla y la ventana del turno debe estar abierta.
+     *
+     * @param dto identificador del turno
+     * @param email email del principal autenticado
+     * @return detalle de la conversación creada o de la ya existente para el turno
      */
     @Transactional
     public ConversacionDetalleDTO crear(ConversacionCrearDTO dto, String email) {
@@ -66,25 +71,36 @@ public class ConversacionService {
 
         acceso.validarVentana(turno);
 
+        // Ser empleador de la sucursal no habilita por sí solo: debe ser quien atiende el turno.
         boolean esCliente = cliente.getId().equals(actual.getId());
         boolean esAtendedor = atendedor.getId().equals(actual.getId());
         if (!esCliente && !esAtendedor) {
             throw new ForbiddenException("No tenés permisos para crear esta conversación");
         }
 
+        // Un turno tiene una sola conversación: reutilizarla hace idempotente el alta.
         Conversacion conversacion = conversacionRepo.findByTurnoId(turno.getId())
                 .orElseGet(() -> crearConversacion(sucursal, turno, cliente, atendedor));
 
         return mapper.aDetalle(conversacion, acceso.participantes(conversacion.getId()));
     }
 
+    /**
+     * Arma el listado de conversaciones del usuario omitiendo las que ya salieron de la
+     * ventana de interacción. Últimos mensajes, participantes y contadores se resuelven
+     * en bloque; el resultado se ordena por fecha del último mensaje, con los chats sin
+     * mensajes al final.
+     *
+     * @param email email del principal autenticado
+     * @return resúmenes con interlocutor, rol y cantidad de no leídos
+     */
     @Transactional(readOnly = true)
     public List<ConversacionResumenDTO> listar(String email) {
         Usuario actual = usuarioService.listarUsuarioPorEmail(email);
         List<ConversacionParticipante> participaciones = acceso.participacionesDe(email);
 
-        // Ultimos mensajes, participantes y no leidos se resuelven en bloque para
-        // evitar una consulta por cada conversacion.
+        // Últimos mensajes, participantes y no leídos se resuelven en bloque para
+        // evitar una consulta por cada conversación del usuario.
         List<Integer> idsConversaciones = participaciones.stream()
                 .map(p -> p.getConversacion().getId())
                 .toList();
@@ -110,6 +126,7 @@ public class ConversacionService {
         List<ConversacionResumenDTO> resumenes = new ArrayList<>();
         for (ConversacionParticipante participante : participaciones) {
             Conversacion conversacion = participante.getConversacion();
+            // Fuera de ventana se omite del listado; no se elimina el historial.
             if (!acceso.ventanaAbierta(conversacion)) continue;
 
             Mensaje ultimo = conversacion.getUltimoMensajeId() == null
@@ -152,6 +169,14 @@ public class ConversacionService {
         return resumenes;
     }
 
+    /**
+     * Devuelve el detalle de una conversación propia y vigente, con los roles derivados
+     * del turno en la respuesta.
+     *
+     * @param conversacionId conversación consultada
+     * @param email email del principal autenticado
+     * @return detalle con participantes y datos del turno
+     */
     @Transactional(readOnly = true)
     public ConversacionDetalleDTO obtener(Integer conversacionId, String email) {
         Conversacion conversacion = acceso.buscarConversacion(conversacionId);
@@ -160,6 +185,16 @@ public class ConversacionService {
         return mapper.aDetalle(conversacion, acceso.participantes(conversacion.getId()));
     }
 
+    /**
+     * Persiste la conversación y, en el mismo proceso, habilita a cliente y atendedor
+     * como participantes.
+     *
+     * @param sucursal sucursal del servicio del turno
+     * @param turno turno origen de la conversación
+     * @param cliente usuario solicitante
+     * @param atendedor usuario que desarrolla el turno
+     * @return la conversación persistida
+     */
     private Conversacion crearConversacion(Sucursal sucursal, Turno turno,
                                            Usuario cliente, Usuario atendedor) {
         Conversacion conversacion = new Conversacion();
