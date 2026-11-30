@@ -42,7 +42,7 @@ class ChatControllerTest {
     @Test
     void exponeLaConversacionDelTurnoParaUnaDeLasPartes() throws Exception {
         when(service.accesoDesdeTurno(100, "cliente@example.com"))
-                .thenReturn(new AccesoChatTurnoDTO(50, true, 2L, "Empleado Uno", "CLIENTE"));
+                .thenReturn(new AccesoChatTurnoDTO(50, true, true, 2L, "Empleado Uno", "CLIENTE"));
 
         mockMvc.perform(get("/conversaciones/turno/100/acceso"))
                 .andExpect(status().isOk())
@@ -58,7 +58,7 @@ class ChatControllerTest {
     @Test
     void noFiltraLaConversacionAUnUsuarioSinRelacion() throws Exception {
         when(service.accesoDesdeTurno(100, "cliente@example.com"))
-                .thenReturn(new AccesoChatTurnoDTO(null, false, 0L, null, null));
+                .thenReturn(new AccesoChatTurnoDTO(null, false, false, 0L, null, null));
 
         mockMvc.perform(get("/conversaciones/turno/100/acceso"))
                 .andExpect(status().isOk())

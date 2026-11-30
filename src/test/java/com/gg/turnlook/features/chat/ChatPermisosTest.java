@@ -437,6 +437,7 @@ class ChatPermisosTest {
         AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
 
         assertTrue(acceso.isPuedeAcceder());
+        assertTrue(acceso.isTieneConversacion());
         assertEquals(50, acceso.getConversacionId());
         assertEquals(3L, acceso.getMensajesNoLeidos());
         assertEquals("CLIENTE", acceso.getRol());
@@ -477,15 +478,29 @@ class ChatPermisosTest {
     }
 
     @Test
-    void turnoSinConversacionNoMuestraLaOpcionDeChat() {
+    void turnoSinConversacionHabilitaElAltaParaUnaParteDelTurno() {
         when(turnoRepo.findById(100)).thenReturn(Optional.of(turno));
         when(conversacionRepo.findByTurnoId(100)).thenReturn(Optional.empty());
 
         AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
 
-        assertEquals(false, acceso.isPuedeAcceder());
+        assertTrue(acceso.isPuedeAcceder());
+        assertEquals(false, acceso.isTieneConversacion());
         assertNull(acceso.getConversacionId());
         verify(mensajeRepo, never()).contarNoLeidosPorConversacion(anyString());
+    }
+
+    @Test
+    void ventanaCerradaNoHabilitaLaOpcionDeChat() {
+        when(turno.getEstado()).thenReturn(EstadoTurno.REALIZADO);
+        when(turno.getFechaModificacionEstado()).thenReturn(LocalDateTime.now().minusDays(4));
+        when(turnoRepo.findById(100)).thenReturn(Optional.of(turno));
+
+        AccesoChatTurnoDTO acceso = service.accesoDesdeTurno(100, "cliente@example.com");
+
+        assertEquals(false, acceso.isPuedeAcceder());
+        assertNull(acceso.getConversacionId());
+        verify(conversacionRepo, never()).findByTurnoId(100);
     }
 
     @Test
