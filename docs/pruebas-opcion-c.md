@@ -5,8 +5,8 @@ Mapeo de cada caso del enunciado a un test ejecutable. Se usa
 y **`PayoutProvider`** mockeados.
 
 > El enunciado habla de **14 casos** pero enumera **12**. No existe documentación adicional
-> en los repositorios (Jira, ADRs ni `docs/`) que identifique los dos faltantes; no se
-> inventaron. Los 12 listados están cubiertos abajo.
+> en los repositorios (Jira, ADRs ni `docs/`) que identifique los dos faltantes; por pedido
+> expreso se omiten y no se inventan. Los 12 listados están cubiertos abajo.
 
 | # | Caso | Test de referencia | Tipo | Estado |
 |---|---|---|---|---|
@@ -36,6 +36,8 @@ correspondiente pertenece a historias aún pendientes (SCRUM-356, SCRUM-357 y SC
   el cobro queda `CREATED` y el turno vence por plazo (10/20 minutos).
 - **Webhook duplicado**: la deduplicación existe sólo como constraint única en
   `payment_webhook_events`; `MercadoPagoController.webhook` no persiste eventos ni valida firma.
+- **Consulta de liquidación en el front**: se cubre con la vista mínima `/liquidaciones` del
+  PR de `appointmee-front` (estados separados); la gestión completa de pagos sigue en SCRUM-357.
 - **No asistencia**: no existe estado de inasistencia; el motivo aparece sólo como texto libre
   en un reembolso.
 - **Error de liberación**: `PagoApiService.liquidar` no inspecciona `PayoutResult.status()`;
