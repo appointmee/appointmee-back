@@ -189,8 +189,9 @@ public class ConversacionService {
 
     /**
      * Resuelve el acceso al chat desde el detalle de un turno. Solo el cliente que lo
-     * solicitó y el empleado que lo desarrolla pueden ver la opción, y únicamente si
-     * el turno tiene conversación y la ventana sigue abierta. Un tercero recibe una
+     * solicitó y el empleado que lo desarrolla pueden ver la opción, y únicamente con
+     * la ventana abierta. Si el turno aún no tiene conversación, se habilita el acceso
+     * y el alta se hace de forma idempotente al abrir el chat. Un tercero recibe una
      * respuesta sin id ni contador: no se filtra la existencia del hilo.
      *
      * @param turnoId turno consultado desde el detalle
@@ -210,15 +211,21 @@ public class ConversacionService {
         boolean esCliente = mismoEmail(cliente == null ? null : cliente.getEmail(), email);
         boolean esAtendedor = mismoEmail(atendedor == null ? null : atendedor.getEmail(), email);
 
-        // Demo 4: un usuario sin relación con el turno no ve la opción de chat.
-        if (!esCliente && !esAtendedor) {
-            return new AccesoChatTurnoDTO(null, false, 0L, null, null);
+        Usuario interlocutor = esCliente ? atendedor : cliente;
+        String nombreInterlocutor = interlocutor == null ? null : mapper.nombreCompleto(interlocutor);
+        String rol = esCliente ? "CLIENTE" : "EMPLEADO";
+
+        // Demo 4: un usuario sin relación con el turno no ve la opción de chat,
+        // y la ventana cerrada tampoco habilita el acceso.
+        if ((!esCliente && !esAtendedor) || !acceso.ventanaAbierta(turno)) {
+            return new AccesoChatTurnoDTO(null, false, false, 0L, null, null);
         }
 
         Conversacion conversacion = conversacionRepo.findByTurnoId(turnoId).orElse(null);
-        if (conversacion == null || !acceso.ventanaAbierta(turno)
-                || !acceso.esParticipante(conversacion.getId(), email)) {
-            return new AccesoChatTurnoDTO(null, false, 0L, null, null);
+        if (conversacion == null || !acceso.esParticipante(conversacion.getId(), email)) {
+            // Parte autorizada sin chat todavía: el alta se hace al abrirlo (POST idempotente).
+            return new AccesoChatTurnoDTO(
+                    null, true, false, 0L, nombreInterlocutor, rol);
         }
 
         long noLeidos = mensajeRepo.contarNoLeidosPorConversacion(email).stream()
@@ -227,13 +234,8 @@ public class ConversacionService {
                 .findFirst()
                 .orElse(0L);
 
-        Usuario interlocutor = esCliente ? atendedor : cliente;
         return new AccesoChatTurnoDTO(
-                conversacion.getId(),
-                true,
-                noLeidos,
-                interlocutor == null ? null : mapper.nombreCompleto(interlocutor),
-                esCliente ? "CLIENTE" : "EMPLEADO");
+                conversacion.getId(), true, true, noLeidos, nombreInterlocutor, rol);
     }
 
     /** Compara emails normalizando mayúsculas y espacios; nulo nunca coincide. */

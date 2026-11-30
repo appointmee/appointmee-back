@@ -18,8 +18,13 @@ public class AccesoChatTurnoDTO {
 
     /** Id de la conversación del turno, o nulo si no hay acceso o no existe. */
     private Integer conversacionId;
-    /** {@code true} solo para el cliente solicitante o el empleado que atiende el turno. */
+    /**
+     * {@code true} solo para el cliente solicitante o el empleado que atiende el turno,
+     * con la ventana de interacción abierta. Habilita a crear o reutilizar el chat.
+     */
     private boolean puedeAcceder;
+    /** Indica si el turno ya tiene una conversación persistida. */
+    private boolean tieneConversacion;
     /** Mensajes ajenos posteriores a la marca de lectura del usuario. */
     private long mensajesNoLeidos;
     /** Nombre de la otra parte, para mostrar en la acción del detalle. */
