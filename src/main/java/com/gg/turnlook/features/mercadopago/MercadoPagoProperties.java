@@ -8,8 +8,11 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.pagos.mercadopago")
 public class MercadoPagoProperties {
 
+    /** Base de la API REST; se inyecta en el {@code RestClient}. */
     private String apiUrl = "https://api.mercadopago.com";
+    /** URL que Mercado Pago llama en cada cambio de estado del pago. */
     private String notificationUrl = "http://localhost:8080/pagos/webhook";
+    /** Token de aplicación, usado solo en las peticiones HTTP del adaptador. */
     private String accessToken;
 
     public String getApiUrl() {

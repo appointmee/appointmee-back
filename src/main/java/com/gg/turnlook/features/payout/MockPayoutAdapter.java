@@ -28,6 +28,12 @@ public class MockPayoutAdapter implements PayoutProvider {
         this.store = store;
     }
 
+    /**
+     * Devuelve la orden previa si la clave de idempotencia ya existe; si no, la registra.
+     *
+     * @param command importe, sucursal, referencia y clave de idempotencia
+     * @return resultado con referencia simulada del proveedor
+     */
     @Override
     public PayoutResult pay(PayoutCommand command) {
         return store.findByIdempotencyKey(command.idempotencyKey())
@@ -49,6 +55,12 @@ public class MockPayoutAdapter implements PayoutProvider {
                 });
     }
 
+    /**
+     * Consulta la orden simulada por su referencia.
+     *
+     * @param payoutReference referencia de la orden
+     * @return estado registrado, o {@link PayoutStatus#PENDING} si no existe
+     */
     @Override
     public PayoutStatus getStatus(String payoutReference) {
         return store.findByReference(payoutReference)
@@ -56,6 +68,14 @@ public class MockPayoutAdapter implements PayoutProvider {
                 .orElse(PayoutStatus.PENDING);
     }
 
+    /**
+     * Reembolsa una orden registrada; sin orden previa devuelve un resultado fallido.
+     *
+     * <p>La clave de idempotencia evita generar un segundo reembolso ante reintentos.</p>
+     *
+     * @param command orden original, importe, motivo y clave de idempotencia
+     * @return resultado con estado {@code REFUNDED} o {@code FAILED}
+     */
     @Override
     public PayoutResult refund(RefundCommand command) {
         return store.findByIdempotencyKey(command.idempotencyKey())
@@ -78,6 +98,12 @@ public class MockPayoutAdapter implements PayoutProvider {
                 });
     }
 
+    /**
+     * Proyecta el registro persistido al resultado del puerto.
+     *
+     * @param record registro del store
+     * @return resultado sin el importe ni la clave de idempotencia internos
+     */
     private PayoutResult mapear(PayoutRecord record) {
         return new PayoutResult(record.reference(), record.status(),
                 record.providerReference(), record.processedAt());

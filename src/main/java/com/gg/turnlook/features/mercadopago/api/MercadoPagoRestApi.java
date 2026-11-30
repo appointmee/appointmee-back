@@ -12,15 +12,33 @@ public class MercadoPagoRestApi implements MercadoPagoApi {
 
     private final RestClient client;
 
+    /**
+     * Construye el cliente con la URL base configurada.
+     *
+     * @param properties propiedades del adaptador
+     */
     @Autowired
     public MercadoPagoRestApi(MercadoPagoProperties properties) {
         this(RestClient.builder().baseUrl(properties.getApiUrl()).build());
     }
 
+    /**
+     * Constructor usado por los tests para inyectar un {@code RestClient} simulado.
+     *
+     * @param client cliente HTTP ya configurado
+     */
     MercadoPagoRestApi(RestClient client) {
         this.client = client;
     }
 
+    /**
+     * Publica la preferencia con autorización Bearer y clave de idempotencia.
+     *
+     * @param request cuerpo de la preferencia
+     * @param accessToken token de aplicación
+     * @param idempotencyKey clave enviada en la cabecera {@code X-Idempotency-Key}
+     * @return respuesta del proveedor con {@code init_point}
+     */
     @Override
     public PreferenciaResponse crearPreferencia(PreferenciaRequest request, String accessToken,
                                                 String idempotencyKey) {
@@ -33,6 +51,13 @@ public class MercadoPagoRestApi implements MercadoPagoApi {
                 .body(PreferenciaResponse.class);
     }
 
+    /**
+     * Consulta un pago por su ID con autorización Bearer.
+     *
+     * @param paymentId identificador del pago en el proveedor
+     * @param accessToken token de aplicación
+     * @return respuesta cruda del proveedor
+     */
     @Override
     public PagoApiResponse obtenerPago(String paymentId, String accessToken) {
         return client.get()

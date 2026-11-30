@@ -15,10 +15,28 @@ import java.util.UUID;
  */
 public interface PayoutProvider {
 
+    /**
+     * Ejecuta (o simula) una transferencia a la sucursal acreedora.
+     *
+     * @param command importe, sucursal, referencia y clave de idempotencia
+     * @return resultado con referencia del proveedor y estado final
+     */
     PayoutResult pay(PayoutCommand command);
 
+    /**
+     * Consulta el estado de una orden de pago por su referencia interna.
+     *
+     * @param payoutReference referencia de la orden enviada al proveedor
+     * @return estado actual, o {@link PayoutStatus#PENDING} si no se encuentra
+     */
     PayoutStatus getStatus(String payoutReference);
 
+    /**
+     * Revierte una orden previamente pagada.
+     *
+     * @param command referencia de la orden, importe, motivo y clave de idempotencia
+     * @return resultado del reembolso
+     */
     PayoutResult refund(RefundCommand command);
 
     /** Firma directa del contrato; delega en el comando para no duplicar lógica. */

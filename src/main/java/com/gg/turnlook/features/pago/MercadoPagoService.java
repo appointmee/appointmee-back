@@ -18,7 +18,13 @@ import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoService;
 import org.springframework.stereotype.Service;
 
-/** Orquesta el cobro usando solo el puerto de dominio, sin SDK del proveedor. */
+/**
+ * Orquesta el cobro usando solo el puerto de dominio, sin SDK del proveedor.
+ *
+ * <p>Este es el contrato heredado: la referencia externa y la clave de idempotencia se derivan
+ * del turno, y el webhook actualiza el estado del turno. No crea entidades {@link Pago} ni
+ * asientos del ledger; esas operaciones pertenecen a la API centralizada.</p>
+ */
 @Service
 public class MercadoPagoService {
 
@@ -30,6 +36,20 @@ public class MercadoPagoService {
         this.paymentGateway = paymentGateway;
     }
 
+    /**
+     * Inicia el cobro de un turno pendiente y devuelve el enlace de checkout del proveedor.
+     *
+     * <p>La referencia externa y la clave de idempotencia se derivan del ID del turno para
+     * conservar el contrato heredado del webhook: {@code external_reference} se interpreta
+     * como turnoId al recibir la notificación.</p>
+     *
+     * @param turnoId identificador del turno a pagar
+     * @param clienteEmail email autenticado, que debe coincidir con el cliente del turno
+     * @return URL de pago provista por el adaptador
+     * @throws ForbiddenException si el email no pertenece al cliente del turno
+     * @throws ConflictException si el turno no está pendiente
+     * @throws PaymentProviderException si el proveedor rechaza la creación del cobro
+     */
     public String pagar(Integer turnoId, String clienteEmail) {
         Turno turno = turnoService.listarTurnoPorId(turnoId);
 
@@ -51,6 +71,17 @@ public class MercadoPagoService {
         return cobro.initPoint();
     }
 
+    /**
+     * Consulta el pago al proveedor y traduce su estado a una transición del turno.
+     *
+     * <p>Los eventos pendientes o atrasados no revierten estados finales: solo se consulta
+     * el turno para responder al proveedor sin alterarlo.</p>
+     *
+     * @param pagoId identificador del pago en Mercado Pago
+     * @return mensaje descriptivo del resultado aplicado
+     * @throws IllegalArgumentException si falta la referencia externa o no es numérica
+     * @throws PaymentProviderException si falla la consulta al proveedor
+     */
     public String procesarWebhook(Long pagoId) {
         PagoProveedor pago = paymentGateway.consultarPago(String.valueOf(pagoId));
         if (pago.externalReference() == null || pago.externalReference().isBlank()) {
