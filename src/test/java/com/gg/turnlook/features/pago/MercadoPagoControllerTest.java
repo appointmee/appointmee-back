@@ -136,6 +136,23 @@ class MercadoPagoControllerTest {
     }
 
     @Test
+    void reintentosConDistintoRequestIdUsanLaMismaClaveDeIdempotencia() throws Exception {
+        mockMvc.perform(post("/pagos/webhook?type=payment&data.id=987")
+                        .header("x-signature", "ts=1,v1=abc")
+                        .header("x-request-id", "req-1"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/pagos/webhook?type=payment&data.id=987")
+                        .header("x-signature", "ts=1,v1=abc")
+                        .header("x-request-id", "req-2"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRecibidoDTO> captor = ArgumentCaptor.forClass(WebhookRecibidoDTO.class);
+        verify(eventosService, org.mockito.Mockito.times(2)).registrar(captor.capture());
+        assertEquals("payment-987-payment", captor.getAllValues().get(0).eventId());
+        assertEquals(captor.getAllValues().get(0).eventId(), captor.getAllValues().get(1).eventId());
+    }
+
+    @Test
     void ignoraEventosQueNoSonPagos() throws Exception {
         mockMvc.perform(post("/pagos/webhook?type=merchant_order&data.id=987")
                         .header("x-signature", "ts=1,v1=abc"))
