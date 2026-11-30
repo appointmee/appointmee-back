@@ -15,10 +15,12 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/// Dias en los que un empleado puede atender en una sucursal concreta.
-/// Se reutiliza el mismo conversor que los dias de apertura: el conjunto se
-/// guarda ordenado como texto, sin una fila por dia.
-
+/**
+ * Días en los que un empleado puede atender en una sucursal concreta. Se
+ * reutiliza el conversor de los días de apertura: el conjunto se guarda ordenado
+ * como texto en una sola columna, sin una fila por día. Un conjunto vacío
+ * significa que el empleado no trabaja ningún día en esa sucursal.
+ */
 @Entity
 @Table(name = "empleado_dias_laborables")
 @Data
@@ -26,6 +28,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class EmpleadoDiasLaborables {
 
+    /** Par {@code (sucursal_id, empleado_id)} que identifica la configuración. */
     @EmbeddedId
     @AttributeOverrides({
             @AttributeOverride(name = "sucursalId", column = @Column(name = "sucursal_id")),
@@ -33,6 +36,7 @@ public class EmpleadoDiasLaborables {
     })
     private EmpleadoDiasLaborablesId id;
 
+    /** Días laborables convertidos a nombres; nunca null en una entidad nueva. */
     @Convert(converter = DiasSemanaConverter.class)
     @Column(name = "dias_laborables", length = 120)
     private Set<DayOfWeek> dias = new HashSet<>();

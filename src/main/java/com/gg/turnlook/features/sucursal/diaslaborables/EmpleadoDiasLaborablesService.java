@@ -27,10 +27,13 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/// Unico lugar con la regla de negocio de dias laborables. La configuracion
-/// se guarda por (sucursal, empleado) y solo afecta a reservas futuras:
-/// ningun metodo de esta clase consulta ni modifica turnos.
-
+/**
+ * Único lugar con la regla de negocio de días laborables. La configuración se
+ * guarda por {@code (sucursal, empleado)} y solo afecta a reservas futuras:
+ * ningún método de esta clase consulta ni modifica turnos. La disponibilidad de
+ * una fecha también exige que la sucursal abra ese día y que no exista un cierre
+ * excepcional, pero esas dos comprobaciones viven en sus propios servicios.
+ */
 @Service
 public class EmpleadoDiasLaborablesService {
 
@@ -38,6 +41,11 @@ public class EmpleadoDiasLaborablesService {
     private final SucursalService sucursalService;
     private final UsuarioRepository usuarioRepo;
 
+    /**
+     * @param repo repositorio de la configuración por clave compuesta
+     * @param sucursalService carga de la sucursal y validación de empleador
+     * @param usuarioRepo resolución de los empleados activos de la sucursal
+     */
     public EmpleadoDiasLaborablesService(EmpleadoDiasLaborablesRepository repo,
                                          SucursalService sucursalService,
                                          UsuarioRepository usuarioRepo) {
@@ -46,6 +54,15 @@ public class EmpleadoDiasLaborablesService {
         this.usuarioRepo = usuarioRepo;
     }
 
+    /**
+     * Días laborables de todos los empleados activos de una sucursal. Quienes
+     * no tienen fila configurada figuran con la lista vacía.
+     *
+     * @param sucursalId sucursal consultada
+     * @param empleadorEmail email del principal autenticado
+     * @return configuración por empleado
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     @Transactional(readOnly = true)
     public List<EmpleadoDiasLaborablesDTO> listarPorSucursal(Integer sucursalId,
                                                              String empleadorEmail) {
@@ -65,10 +82,21 @@ public class EmpleadoDiasLaborablesService {
                 .toList();
     }
 
-    /// Estado final deseado de varios empleados en una sola transaccion.
-    /// Los dias ausentes quedan desactivados y los empleados no incluidos no
-    /// se tocan.
-
+    /**
+     * Estado final deseado de varios empleados en una sola transacción. Los
+     * días ausentes quedan desactivados y los empleados no incluidos no se
+     * tocan. Cada día enviado debe ser también día de apertura de la sucursal y
+     * no puede solaparse con otra sucursal donde el empleado siga vinculado.
+     *
+     * @param sucursalId sucursal a configurar
+     * @param dto cambios por empleado; una lista vacía de días borra la fila
+     * @param empleadorEmail email del principal autenticado
+     * @throws BadRequestException si faltan ids, se repite un empleado, el día no
+     *                             es de apertura o no hay cambios
+     * @throws ConflictException si el empleado no pertenece a la sucursal o ya
+     *                           trabaja ese día en otra
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     @Transactional
     public void actualizar(Integer sucursalId,
                            SucursalDiasLaborablesActualizarDTO dto,
@@ -145,9 +173,15 @@ public class EmpleadoDiasLaborablesService {
         if (!aGuardar.isEmpty()) repo.saveAll(aGuardar);
     }
 
-    /// Sin configuracion = sin dias laborables (empleado nuevo o recien
-    /// dado de alta en la sucursal).
-
+    /**
+     * Días laborables de un empleado en una sucursal. Sin configuración = sin
+     * días laborables, tanto para un empleado nuevo como para recién dado de
+     * alta en la sucursal.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoId empleado a consultar
+     * @return conjunto vacío si falta algún id o no hay fila configurada
+     */
     public Set<DayOfWeek> diasLaborables(Integer sucursalId, Integer empleadoId) {
         if (sucursalId == null || empleadoId == null) return Set.of();
         return repo.findConfiguracion(sucursalId, empleadoId)
@@ -155,13 +189,27 @@ public class EmpleadoDiasLaborablesService {
                 .orElseGet(Set::of);
     }
 
+    /**
+     * Indica si el empleado trabaja ese día en la sucursal.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoId empleado a consultar
+     * @param dia día de la semana a comprobar
+     * @return {@code false} si falta el día o no está configurado
+     */
     public boolean trabajaElDia(Integer sucursalId, Integer empleadoId, DayOfWeek dia) {
         return dia != null && diasLaborables(sucursalId, empleadoId).contains(dia);
     }
 
-    /// Filtra varios empleados con una sola consulta, para no hacer N+1 al
-    /// listar los empleados habilitados de un servicio.
-
+    /**
+     * Filtra varios empleados con una sola consulta, para no hacer N+1 al
+     * listar los empleados habilitados de un servicio.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoIds empleados candidatos
+     * @param dia día que deben trabajar
+     * @return ids de quienes trabajan ese día
+     */
     public Set<Integer> empleadosQueTrabajanElDia(Integer sucursalId,
                                                   Collection<Integer> empleadoIds,
                                                   DayOfWeek dia) {
@@ -169,11 +217,27 @@ public class EmpleadoDiasLaborablesService {
                 dias -> dia != null && dias.contains(dia));
     }
 
+    /**
+     * Empleados con al menos un día laborable configurado en la sucursal.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoIds empleados candidatos
+     * @return ids de quienes tienen configuración no vacía
+     */
     public Set<Integer> empleadosConAlgunDia(Integer sucursalId,
                                              Collection<Integer> empleadoIds) {
         return filtrar(sucursalId, empleadoIds, dias -> !dias.isEmpty());
     }
 
+    /**
+     * Aplica una condición a las configuraciones existentes, trayéndolas en una
+     * sola consulta. Quienes no tienen fila se consideran sin días laborables.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoIds empleados candidatos
+     * @param condicion predicado sobre el conjunto de días de cada empleado
+     * @return ids que cumplen la condición
+     */
     private Set<Integer> filtrar(Integer sucursalId, Collection<Integer> empleadoIds,
                                  java.util.function.Predicate<Set<DayOfWeek>> condicion) {
         if (sucursalId == null || empleadoIds == null || empleadoIds.isEmpty()) return Set.of();
@@ -185,6 +249,14 @@ public class EmpleadoDiasLaborablesService {
                 .collect(Collectors.toSet());
     }
 
+    /**
+     * Indexa por empleado las configuraciones existentes para no consultar de a
+     * una durante el listado.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param empleadoIds empleados incluidos en la pantalla
+     * @return mapa por id de empleado; ausente equivale a sin días
+     */
     private Map<Integer, Set<DayOfWeek>> diasPorEmpleado(Integer sucursalId,
                                                          Collection<Integer> empleadoIds) {
         if (empleadoIds == null || empleadoIds.isEmpty()) return Map.of();
@@ -196,9 +268,17 @@ public class EmpleadoDiasLaborablesService {
                         (a, b) -> a));
     }
 
-    /// Un mismo dia no puede quedar asignado a un empleado en dos sucursales
-    /// distintas. Se validan todos los empleados del envío con una sola
-    /// consulta y se informan todas las abreviaturas incompatibles.
+    /**
+     * Un mismo día no puede quedar asignado a un empleado en dos sucursales
+     * distintas. Se validan todos los empleados del envío con una sola consulta
+     * y se informan todas las abreviaturas incompatibles en orden de lunes a
+     * domingo.
+     *
+     * @param sucursalId sucursal que se está configurando
+     * @param idsSolicitados empleados incluidos en el cambio
+     * @param diasFinales días que se les quiere asignar
+     * @throws ConflictException si alguno ya trabaja ese día en otra sucursal vigente
+     */
     private void validarSinSolapamientoEntreSucursales(
             Integer sucursalId,
             Set<Integer> idsSolicitados,
@@ -232,6 +312,13 @@ public class EmpleadoDiasLaborablesService {
         }
     }
 
+    /**
+     * Exige que el principal sea el empleador de la sucursal ya cargada.
+     *
+     * @param sucursal sucursal con el empleador inicializado
+     * @param empleadorEmail email del principal; null se trata como cadena vacía
+     * @throws ForbiddenException si no coincide con el empleador
+     */
     private void validarEmpleador(Sucursal sucursal, String empleadorEmail) {
         if (!sucursalService.esEmpleadorAca(sucursal, Objects.requireNonNullElse(empleadorEmail, ""))) {
             throw new ForbiddenException("No tenes permisos");

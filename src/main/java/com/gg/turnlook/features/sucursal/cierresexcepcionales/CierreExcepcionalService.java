@@ -18,9 +18,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/// Dueño de la configuración de cierres excepcionales de una sucursal.
-/// Un cierre nuevo cancela, en la misma transacción, los turnos activos de esa
-/// sucursal y fecha mediante el mecanismo existente de bajas.
+/**
+ * Dueño de la configuración de cierres excepcionales de una sucursal. Un cierre
+ * nuevo cancela, en la misma transacción, los turnos activos de esa sucursal y
+ * fecha mediante el mecanismo existente de bajas. Las consultas de
+ * disponibilidad solo leen: no modifican turnos.
+ */
 @Service
 @RequiredArgsConstructor
 public class CierreExcepcionalService {
@@ -29,15 +32,32 @@ public class CierreExcepcionalService {
     private final SucursalService sucursalService;
     private final TurnoBajaService turnoBajaService;
 
+    /**
+     * Devuelve el estado completo de los cierres de una sucursal propia.
+     *
+     * @param sucursalId sucursal consultada
+     * @param empleadorEmail email del principal autenticado
+     * @return fechas cerradas, ordenadas y sin repetir
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     @Transactional(readOnly = true)
     public SucursalCierresExcepcionalesDTO listar(Integer sucursalId, String empleadorEmail) {
         validarEmpleador(sucursalId, empleadorEmail);
         return new SucursalCierresExcepcionalesDTO(fechasGuardadas(sucursalId));
     }
 
-    /// Guarda el estado completo. Las fechas nuevas cancelan sus turnos
-    /// afectados; las fechas que se desmarcan sólo se eliminan (nunca se
-    /// restauran turnos cancelados anteriormente).
+    /**
+     * Guarda el estado completo. Las fechas nuevas cancelan sus turnos
+     * afectados; las fechas que se desmarcan solo se eliminan, porque no se
+     * restauran turnos cancelados anteriormente.
+     *
+     * @param sucursalId sucursal a configurar
+     * @param dto conjunto final de fechas cerradas
+     * @param empleadorEmail email del principal autenticado
+     * @return el mismo conjunto persistido, ordenado
+     * @throws BadRequestException si falta la lista o hay fechas nulas
+     * @throws ForbiddenException si el usuario no administra la sucursal
+     */
     @Transactional
     public SucursalCierresExcepcionalesDTO actualizar(Integer sucursalId,
                                                        SucursalCierresExcepcionalesDTO dto,
@@ -90,12 +110,26 @@ public class CierreExcepcionalService {
         return new SucursalCierresExcepcionalesDTO(new ArrayList<>(deseadas));
     }
 
-    /// Consultas de disponibilidad: una sola lectura para todo el rango.
+    /**
+     * Consulta puntual usada al calcular disponibilidad.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param fecha día a comprobar
+     * @return {@code false} si falta algún dato o la sucursal atiende esa fecha
+     */
     @Transactional(readOnly = true)
     public boolean estaCerrado(Integer sucursalId, LocalDate fecha) {
         return sucursalId != null && fecha != null && repo.existsPorSucursalYFecha(sucursalId, fecha);
     }
 
+    /**
+     * Consultas de disponibilidad: una sola lectura para todo el rango.
+     *
+     * @param sucursalId sucursal a consultar
+     * @param desde primera fecha incluida
+     * @param hasta última fecha incluida
+     * @return conjunto vacío si faltan datos o el rango está invertido
+     */
     @Transactional(readOnly = true)
     public Set<LocalDate> fechasCerradas(Integer sucursalId, LocalDate desde, LocalDate hasta) {
         if (sucursalId == null || desde == null || hasta == null || desde.isAfter(hasta)) {
@@ -104,6 +138,13 @@ public class CierreExcepcionalService {
         return repo.findFechasCerradas(sucursalId, desde, hasta);
     }
 
+    /**
+     * Normaliza la lectura de la configuración para el panel: descarta nulos
+     * heredados, elimina repetidos y ordena por fecha.
+     *
+     * @param sucursalId sucursal a consultar
+     * @return fechas guardadas en orden cronológico
+     */
     private List<LocalDate> fechasGuardadas(Integer sucursalId) {
         return repo.findPorSucursal(sucursalId).stream()
                 .map(SucursalCierreExcepcional::getFecha)
@@ -113,6 +154,13 @@ public class CierreExcepcionalService {
                 .toList();
     }
 
+    /**
+     * Exige que la sucursal exista y que el principal sea su empleador.
+     *
+     * @param sucursalId sucursal a validar
+     * @param empleadorEmail email del principal; null se trata como cadena vacía
+     * @throws ForbiddenException si no coincide con el empleador de la sucursal
+     */
     private void validarEmpleador(Integer sucursalId, String empleadorEmail) {
         Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
         if (!sucursalService.esEmpleadorAca(sucursal, Objects.requireNonNullElse(empleadorEmail, ""))) {

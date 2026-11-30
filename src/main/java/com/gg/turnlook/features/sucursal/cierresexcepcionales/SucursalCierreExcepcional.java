@@ -17,8 +17,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/// Fecha puntual en la que una sucursal no atiende, con independencia de sus
-/// dias habituales de apertura y de los dias laborables de sus empleados.
+/**
+ * Fecha puntual en la que una sucursal no atiende, con independencia de sus
+ * días habituales de apertura y de los días laborables de sus empleados. Este
+ * cierre prevalece sobre ambos: la disponibilidad lo consulta como última regla.
+ * La restricción única evita dos filas para la misma sucursal y fecha.
+ */
 @Entity
 @Getter
 @Setter
@@ -35,13 +39,21 @@ public class SucursalCierreExcepcional {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** Sucursal cerrada; la mitad de la clave natural junto con la fecha. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "sucursal_id", nullable = false)
     private Sucursal sucursal;
 
+    /** Día completo sin atención; no incluye hora porque bloquea la jornada entera. */
     @Column(name = "fecha", nullable = false)
     private LocalDate fecha;
 
+    /**
+     * Crea un cierre para una fecha y sucursal ya resueltas.
+     *
+     * @param sucursal sucursal que no atiende
+     * @param fecha fecha del cierre
+     */
     public SucursalCierreExcepcional(Sucursal sucursal, LocalDate fecha) {
         this.sucursal = sucursal;
         this.fecha = fecha;

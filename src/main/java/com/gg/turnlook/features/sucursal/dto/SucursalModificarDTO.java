@@ -8,6 +8,11 @@ import org.hibernate.validator.constraints.URL;
 
 import java.util.List;
 
+/**
+ * Cuerpo del PATCH de sucursal. Todo campo nulo significa "no modificar"; por
+ * eso las restricciones son más laxas que en el alta y el servicio aplica las
+ * validaciones que dependen del estado ya persistido.
+ */
 @Data
 public class SucursalModificarDTO {
 
@@ -52,12 +57,14 @@ public class SucursalModificarDTO {
     @URL(message = "La foto de perfil debe ser una URL valida")
     private String fotoUrl;
 
+    /** Identificador externo de la imagen que se envía a reemplazar la anterior. */
     private String fotoPublicId;
 
 
-    /// La ubicacion es opcional en el PATCH.Si se envia, el servicio exige los
-    /// tres valores juntos para no dejar una sucursal con datos parciales.
-
+    /**
+     * La ubicación es opcional en el PATCH. Si se envía, el servicio exige los
+     * tres valores juntos para no dejar una sucursal con datos parciales.
+     */
     @DecimalMin(value = "-90.0", message = "La latitud debe estar entre -90 y 90")
     @DecimalMax(value = "90.0", message = "La latitud debe estar entre -90 y 90")
     private Double latitud;
