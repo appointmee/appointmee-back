@@ -148,6 +148,9 @@ public class PagoApiService {
                 pago.getSucursal().getId(),
                 "PAYOUT-" + pago.getId(),
                 idempotencia));
+        if (resultado == null || resultado.status() != PayoutStatus.PAID) {
+            throw new ConflictException("La liquidación no fue confirmada por el proveedor");
+        }
 
         PaymentRelease liberacion = new PaymentRelease();
         liberacion.setPago(pago);
