@@ -2,6 +2,7 @@ package com.gg.turnlook.features.pago;
 
 import com.gg.turnlook.features.pago.dto.PagoResponseDTO;
 import com.gg.turnlook.features.pago.dto.PayoutRequestDTO;
+import com.gg.turnlook.features.pago.dto.ReembolsoResponseDTO;
 import com.gg.turnlook.features.pago.dto.RefundRequestDTO;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,6 +42,14 @@ public class PagoController {
     @Operation(summary = "Detalle de un pago, con estado financiero y turno asociado")
     public PagoResponseDTO detalle(@PathVariable Integer id, @AuthenticationPrincipal String email) {
         return service.detalle(id, email);
+    }
+
+    @GetMapping("/{id}/reembolsos")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Consultar el historial de reembolsos parciales y totales de un pago")
+    public List<ReembolsoResponseDTO> reembolsos(@PathVariable Integer id,
+                                                 @AuthenticationPrincipal String email) {
+        return service.listarReembolsos(id, email);
     }
 
     @PostMapping("/{id}/payout")

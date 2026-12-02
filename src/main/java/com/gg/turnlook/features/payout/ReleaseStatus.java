@@ -8,6 +8,8 @@ public enum ReleaseStatus {
     RELEASED,
     /** Falló la liberación. */
     FAILED,
-    /** Orden cancelada antes de la liberación. */
-    CANCELED
+    /** Orden cancelada antes de la liberación, por ejemplo un turno cancelado. */
+    CANCELED,
+    /** Orden de reembolso (parcial o total) registrada y confirmada. */
+    REFUNDED
 }

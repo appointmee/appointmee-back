@@ -4,6 +4,7 @@ import com.gg.turnlook.features.ledger.FinancialOperationService;
 import com.gg.turnlook.features.ledger.FinancialOperationType;
 import com.gg.turnlook.features.pago.dto.PagoResponseDTO;
 import com.gg.turnlook.features.pago.dto.PayoutRequestDTO;
+import com.gg.turnlook.features.pago.dto.ReembolsoResponseDTO;
 import com.gg.turnlook.features.pago.dto.RefundRequestDTO;
 import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.payment.PayoutProvider;
@@ -30,6 +31,8 @@ import com.gg.turnlook.features.sucursal.SucursalService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +46,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class PagoApiService {
+
+    private static final Logger log = LoggerFactory.getLogger(PagoApiService.class);
+
+    /** Actor used by flows triggered by events, where there is no authenticated user. */
+    private static final String ACTOR_SISTEMA = "SISTEMA";
 
     private final PagoRepository pagoRepository;
     private final PaymentReleaseRepository releaseRepository;
@@ -202,7 +210,199 @@ public class PagoApiService {
         financialOperationService.cambiarEstado(pago, pago.getPaymentState(),
                 SettlementState.REFUNDED, FinancialOperationType.REFUNDED,
                 resultado.providerReference(), email);
+        registrarAuditoriaReembolso(pago, request.amount(), request.reason(), idempotencia,
+                resultado.providerReference());
         return mapear(pago);
+    }
+
+    /**
+     * Liquidación automática disparada por el evento de turno REALIZADO.
+     *
+     * <p>Crea la orden en estado {@code PENDING} (RELEASE_PENDING) antes de llamar al
+     * proveedor. Si la transferencia se confirma se registra RELEASED; si el pago es
+     * rechazado se pasa a REFUND_PENDING y se simula el reembolso. Un evento duplicado
+     * no genera una segunda orden: la clave {@code payout-<pagoId>} y el constraint
+     * único de {@link PaymentRelease} lo impiden.</p>
+     *
+     * @param turnoId turno que pasó a REALIZADO
+     */
+    @Transactional
+    public void liquidarPorTurnoRealizado(Integer turnoId) {
+        Pago pago = pagoRepository.findByTurnoIdOrderByCreatedAtDesc(turnoId).stream()
+                .filter(candidato -> candidato.getPaymentState() == PaymentState.CAPTURED)
+                .findFirst()
+                .orElse(null);
+        if (pago == null || pago.getSettlementState() != SettlementState.HELD_POLICY) {
+            return;
+        }
+
+        String idempotencia = "payout-" + pago.getId();
+        if (releaseRepository.existsByIdempotencyKey(idempotencia)) {
+            return;
+        }
+
+        PaymentRelease orden = nuevaOrden(pago, pago.getAmount(), ReleaseStatus.PENDING,
+                "Turno realizado", idempotencia, null);
+        releaseRepository.saveAndFlush(orden);
+        financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
+                SettlementState.RELEASE_PENDING, FinancialOperationType.RELEASE_REQUESTED,
+                null, ACTOR_SISTEMA);
+
+        PayoutResult resultado = null;
+        try {
+            resultado = payoutProvider.pay(new PayoutCommand(pago.getAmount(),
+                    pago.getSucursal().getId(), "PAYOUT-" + pago.getId(), idempotencia));
+        } catch (RuntimeException ex) {
+            log.warn("Fallo el payout del pago {}: {}", pago.getId(), ex.getClass().getSimpleName());
+        }
+
+        if (resultado == null || resultado.status() != PayoutStatus.PAID) {
+            orden.setStatus(ReleaseStatus.FAILED);
+            orden.setProviderReference(resultado == null ? null : resultado.providerReference());
+            releaseRepository.save(orden);
+            financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
+                    SettlementState.REFUND_PENDING, FinancialOperationType.RELEASE_FAILED,
+                    orden.getProviderReference(), ACTOR_SISTEMA);
+            reembolsarAutomatico(pago, pago.getAmount(), "Liberación rechazada por el proveedor");
+            return;
+        }
+
+        orden.setStatus(ReleaseStatus.RELEASED);
+        orden.setProviderReference(resultado.providerReference());
+        orden.setReleasedAt(LocalDateTime.now());
+        releaseRepository.save(orden);
+        financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
+                SettlementState.RELEASED, FinancialOperationType.RELEASED,
+                resultado.providerReference(), ACTOR_SISTEMA);
+    }
+
+    /**
+     * Reembolso automático disparado por el evento de turno CANCELADO.
+     *
+     * <p>Un turno cancelado antes de realizarse no debe generar payout: las órdenes
+     * todavía pendientes se cancelan y el importe capturado se devuelve al cliente
+     * con su correspondiente auditoría.</p>
+     *
+     * @param turnoId turno cancelado
+     */
+    @Transactional
+    public void reembolsarPorTurnoCancelado(Integer turnoId) {
+        Pago pago = pagoRepository.findByTurnoIdOrderByCreatedAtDesc(turnoId).stream()
+                .filter(candidato -> candidato.getPaymentState() == PaymentState.CAPTURED
+                        || candidato.getSettlementState() == SettlementState.RELEASED)
+                .findFirst()
+                .orElse(null);
+        if (pago == null || pago.getSettlementState() == SettlementState.REFUNDED) {
+            return;
+        }
+
+        for (PaymentRelease orden : releaseRepository.findByPagoIdOrderByIdAsc(pago.getId())) {
+            if (orden.getStatus() == ReleaseStatus.PENDING) {
+                orden.setStatus(ReleaseStatus.CANCELED);
+                releaseRepository.save(orden);
+            }
+        }
+        reembolsarAutomatico(pago, pago.getAmount(), "Turno cancelado");
+    }
+
+    /**
+     * Reembolso automático disparado por el evento de pago rechazado por el proveedor.
+     *
+     * @param turnoId turno cuyo pago fue rechazado
+     */
+    @Transactional
+    public void reembolsarPorPagoRechazado(Integer turnoId) {
+        Pago pago = pagoRepository.findByTurnoIdOrderByCreatedAtDesc(turnoId).stream()
+                .filter(candidato -> candidato.getPaymentState() == PaymentState.FAILED)
+                .findFirst()
+                .orElse(null);
+        if (pago == null || pago.getSettlementState() == SettlementState.REFUNDED) {
+            return;
+        }
+        reembolsarAutomatico(pago, pago.getAmount(), "Pago rechazado");
+    }
+
+    /**
+     * Consulta el historial de reembolsos de un pago, auditado en {@link PaymentRelease}.
+     *
+     * @param pagoId pago consultado
+     * @param email email del usuario autenticado
+     * @return reembolsos parciales y totales en orden de creación
+     */
+    public List<ReembolsoResponseDTO> listarReembolsos(Integer pagoId, String email) {
+        Pago pago = buscar(pagoId);
+        verificarLectura(pago, email);
+        return releaseRepository
+                .findByPagoIdAndStatusOrderByIdAsc(pagoId, ReleaseStatus.REFUNDED).stream()
+                .map(orden -> new ReembolsoResponseDTO(orden.getId(), pagoId, orden.getAmount(),
+                        orden.getReason(), orden.getProviderReference(), orden.getRequestedAt()))
+                .toList();
+    }
+
+    /**
+     * Ejecuta un reembolso simulado y deja constancia de cada transición en el ledger.
+     *
+     * @param pago      pago a devolver
+     * @param monto     importe a reembolsar (parcial o total)
+     * @param motivo    motivo registrado en la auditoría
+     */
+    private void reembolsarAutomatico(Pago pago, BigDecimal monto, String motivo) {
+        String idempotencia = "refund-" + pago.getId() + "-" + monto.toPlainString();
+        if (releaseRepository.existsByIdempotencyKey(idempotencia)) {
+            return;
+        }
+        String referencia = referenciaReembolsable(pago);
+        financialOperationService.cambiarEstado(pago, pago.getPaymentState(),
+                SettlementState.REFUND_PENDING, FinancialOperationType.REFUND_REQUESTED,
+                referencia, ACTOR_SISTEMA);
+
+        PayoutResult resultado = payoutProvider.refund(new RefundCommand(
+                referencia, monto, motivo, idempotencia));
+        if (resultado == null
+                || (resultado.status() != PayoutStatus.REFUNDED
+                    && resultado.status() != PayoutStatus.PAID)) {
+            throw new ConflictException("No se pudo completar el reembolso");
+        }
+
+        registrarAuditoriaReembolso(pago, monto, motivo, idempotencia,
+                resultado.providerReference());
+        financialOperationService.cambiarEstado(pago, pago.getPaymentState(),
+                SettlementState.REFUNDED, FinancialOperationType.REFUNDED,
+                resultado.providerReference(), ACTOR_SISTEMA);
+    }
+
+    /** Referencia de la orden original sobre la que se aplica el reembolso. */
+    private String referenciaReembolsable(Pago pago) {
+        return releaseRepository.findByPagoIdOrderByIdAsc(pago.getId()).stream()
+                .map(PaymentRelease::getProviderReference)
+                .filter(referencia -> referencia != null && !referencia.isBlank())
+                .findFirst()
+                .orElse(pago.getProviderPaymentId() != null
+                        ? pago.getProviderPaymentId() : "PAYOUT-" + pago.getId());
+    }
+
+    /** Escribe la orden de reembolso en el historial de {@link PaymentRelease}. */
+    private void registrarAuditoriaReembolso(Pago pago, BigDecimal monto, String motivo,
+                                             String idempotencia, String providerReference) {
+        PaymentRelease auditoria = nuevaOrden(pago, monto, ReleaseStatus.REFUNDED, motivo,
+                idempotencia, providerReference);
+        auditoria.setReleasedAt(LocalDateTime.now());
+        releaseRepository.saveAndFlush(auditoria);
+    }
+
+    /** Construye una orden de pago/reembolso con los datos comunes del cobro. */
+    private PaymentRelease nuevaOrden(Pago pago, BigDecimal monto, ReleaseStatus estado,
+                                      String motivo, String idempotencia, String providerReference) {
+        PaymentRelease orden = new PaymentRelease();
+        orden.setPago(pago);
+        orden.setTurnoId(pago.getTurno().getId());
+        orden.setAmount(monto);
+        orden.setReason(motivo);
+        orden.setStatus(estado);
+        orden.setIdempotencyKey(idempotencia);
+        orden.setProviderReference(providerReference);
+        orden.setRequestedAt(LocalDateTime.now());
+        return orden;
     }
 
     /**

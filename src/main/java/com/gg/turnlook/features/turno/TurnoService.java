@@ -30,6 +30,9 @@ import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
+import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
+import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
+import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
@@ -45,6 +48,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -92,6 +97,13 @@ public class TurnoService {
     private final BloqueoUsuario bloqueoUsuario;
     private final UsuarioRepository usuarioRepository;
 
+    /**
+     * Publicador de eventos de dominio. Arranca con una implementación vacía para que
+     * las pruebas unitarias que construyen el servicio a mano no necesiten un mock;
+     * Spring lo reemplaza por el publicador real al crear el bean.
+     */
+    private ApplicationEventPublisher publicadorEventos = evento -> { };
+
     public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario, UsuarioRepository usuarioRepository) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
@@ -103,6 +115,12 @@ public class TurnoService {
         this.cierreExcepcionalService = cierreExcepcionalService;
         this.bloqueoUsuario = bloqueoUsuario;
         this.usuarioRepository = usuarioRepository;
+    }
+
+    /** Inyecta el publicador de eventos de dominio en el contexto de la aplicación. */
+    @Autowired
+    public void setPublicadorEventos(ApplicationEventPublisher publicadorEventos) {
+        this.publicadorEventos = publicadorEventos;
     }
 
 
@@ -376,6 +394,7 @@ public class TurnoService {
      * @throws ConflictException  si el turno no está CONFIRMADO
      * @throws NotFoundException  si el turno no existe
      */
+    @Transactional
     public void cancelarTurno(Integer turnoId, String empleadorEmail) {
 
         Turno turno = listarTurnoPorId(turnoId);
@@ -396,6 +415,7 @@ public class TurnoService {
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoCancelado(turno);
+        publicadorEventos.publishEvent(new TurnoCanceladoEvent(turnoId));
     }
 
 
@@ -409,6 +429,7 @@ public class TurnoService {
      * @throws ConflictException  si el turno no está CONFIRMADO o aún no finalizó
      * @throws NotFoundException  si el turno no existe
      */
+    @Transactional
     public void finalizarTurno(Integer turnoId, String userEmail) {
 
         Turno turno = listarTurnoPorId(turnoId);
@@ -433,6 +454,7 @@ public class TurnoService {
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoFinalizado(turno);
+        publicadorEventos.publishEvent(new TurnoRealizadoEvent(turnoId));
     }
 
 
@@ -1111,6 +1133,7 @@ public class TurnoService {
         // Sólo se avisa cuando el estado cambió: evita duplicados por webhooks repetidos.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
             notificacionEventosService.pagoRechazado(() -> listarTurnoPorId(turnoId));
+            publicadorEventos.publishEvent(new PagoRechazadoEvent(turnoId));
         }
         return estado;
     }

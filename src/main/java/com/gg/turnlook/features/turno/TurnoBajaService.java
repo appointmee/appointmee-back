@@ -1,12 +1,15 @@
 package com.gg.turnlook.features.turno;
 
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
+import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,15 @@ public class TurnoBajaService {
 
     private final TurnoRepository turnoRepo;
     private final NotificacionEventosService notificacionEventosService;
+
+    /** Publicador inyectado por Spring; no-op en las pruebas que construyen el servicio a mano. */
+    private ApplicationEventPublisher publicadorEventos = evento -> { };
+
+    /** Inyecta el publicador de eventos de dominio en el contexto de la aplicación. */
+    @Autowired
+    public void setPublicadorEventos(ApplicationEventPublisher publicadorEventos) {
+        this.publicadorEventos = publicadorEventos;
+    }
 
     /**
      * Cancela los turnos cancelables asignados al empleado, en cualquier sucursal y fecha.
@@ -108,6 +120,7 @@ public class TurnoBajaService {
             turno.setFechaModificacionEstado(ahora);
             turnoRepo.save(turno);
             notificar(turno);
+            publicadorEventos.publishEvent(new TurnoCanceladoEvent(turno.getId()));
             cancelados++;
         }
         return cancelados;

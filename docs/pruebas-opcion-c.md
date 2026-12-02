@@ -51,9 +51,38 @@ correspondiente pertenece a historias aún pendientes (SCRUM-356, SCRUM-357 y SC
 - **Inconsistencia API/webhook**: no hay servicio que compare el payload del webhook contra la
   API; la API siempre se consulta y prevalece.
 
+## Liquidación automática y reembolsos (SCRUM-358 / US-PAGO-C06)
+
+La liquidación ya no depende de que el empleador llame a `POST /pagos/{id}/payout`:
+`TurnoService` publica `TurnoRealizadoEvent` al finalizar el turno y
+`TurnoBajaService`/`TurnoService` publican `TurnoCanceladoEvent` al cancelarlo.
+`LiquidacionTurnoListener` se suscribe después del commit y delega en
+`PagoApiService`:
+
+- Turno `REALIZADO` con pago `CAPTURED`: crea una `PaymentRelease` en
+  `RELEASE_PENDING` (`ReleaseStatus.PENDING` + `SettlementState.RELEASE_PENDING`),
+  llama a `PayoutProvider.pay` con clave `payout-<pagoId>` y asienta `RELEASED`.
+- Turno `CANCELADO` antes de realizarse: cancela las órdenes pendientes, **no llama
+  a `pay`**, pasa a `REFUND_PENDING` y simula el reembolso.
+- Pago rechazado: por un `PayoutResult.FAILED` la orden fallida pasa a
+  `REFUND_PENDING`; por un rechazo de la pasarela (`TurnoService.setearPagoRechazado`,
+  origen del webhook `FAILED`) se publica `PagoRechazadoEvent` y también se simula
+  el reembolso.
+- Reembolsos parciales y totales: cada uno genera una `PaymentRelease` con
+  `status = REFUNDED`, importe y motivo, además de los asientos del ledger. Se
+  consultan con `GET /pagos/{id}/reembolsos`.
+
+Tests: `LiquidacionPorTurnoTest` (criterios de aceptación) y
+`LiquidacionEventosTest` (publicación y suscripción a los eventos). El único
+cambio de esquema es un índice en `payment_releases`; la constraint única ya
+existía en `pagos_centralizados.sql`.
+
 ## Comandos
 
 ```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Dtest=LiquidacionPorTurnoTest,\
+LiquidacionEventosTest test
+
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Dtest=ContracargoWebhookTest,\
 InconsistenciaApiWebhookTest,CheckoutAbandonadoTest,GestionFinancieraCasosTest,\
 PagoApiServiceTest,PagoControllerTest,MercadoPagoServiceTest,MercadoPagoControllerTest,\
