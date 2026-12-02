@@ -223,7 +223,8 @@ class NotificacionServiceTest {
 
         var dto = service.registrar(ana, TipoNotificacion.SISTEMA, "Aviso", "Novedad");
 
-        verify(messagingTemplate).convertAndSend("/topic/notificaciones/ana@example.com", dto);
+        verify(messagingTemplate).convertAndSendToUser(
+                "ana@example.com", "/queue/notificaciones", dto);
     }
 
     @Test
