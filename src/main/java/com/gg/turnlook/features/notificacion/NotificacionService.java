@@ -255,7 +255,8 @@ public class NotificacionService {
     /**
      * Difunde la notificación recién creada por STOMP al canal privado del usuario.
      * Si hay transacción activa, espera al commit para no avisar de un cambio que
-     * después se revierte. El email se normaliza porque es la clave del canal privado.
+     * después se revierte. El broker resuelve el canal por el Principal autenticado,
+     * sin exponer el email en el destino STOMP.
      *
      * @param email email del destinatario
      * @param notificacion notificación recién creada
@@ -264,8 +265,10 @@ public class NotificacionService {
         if (email == null || email.isBlank()) {
             return;
         }
-        Runnable envio = () -> messagingTemplate.convertAndSend(
-                "/topic/notificaciones/" + email.toLowerCase(Locale.ROOT), notificacion);
+        Runnable envio = () -> messagingTemplate.convertAndSendToUser(
+                email.toLowerCase(Locale.ROOT),
+                "/queue/notificaciones",
+                notificacion);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {

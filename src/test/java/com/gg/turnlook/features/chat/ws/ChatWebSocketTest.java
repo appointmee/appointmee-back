@@ -127,16 +127,16 @@ class ChatWebSocketTest {
     }
 
     @Test
-    void subscribeAlCanalPropioDeNotificacionesPasa() {
+    void subscribeAlCanalPrivadoDeNotificacionesPasa() {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-        accessor.setDestination("/topic/notificaciones/cliente@example.com");
+        accessor.setDestination("/user/queue/notificaciones");
         accessor.setUser(new UsernamePasswordAuthenticationToken("cliente@example.com", null, List.of()));
 
         assertNotNull(interceptor.preSend(mensaje(accessor), canal));
     }
 
     @Test
-    void subscribeAlCanalDeNotificacionesDeOtroUsuarioSeRechaza() {
+    void noSePuedeUsarUnDestinoDeNotificacionesConEmail() {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         accessor.setDestination("/topic/notificaciones/otro@example.com");
         accessor.setUser(new UsernamePasswordAuthenticationToken("cliente@example.com", null, List.of()));
