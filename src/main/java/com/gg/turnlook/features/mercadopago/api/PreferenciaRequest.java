@@ -18,12 +18,19 @@ public record PreferenciaRequest(
         /** Pagador identificado solo por email, sin datos sensibles. */
         Payer payer,
         /** Metadatos no sensibles para correlacionar la cuenta sandbox de la sucursal. */
-        Map<String, String> metadata) {
+        Map<String, String> metadata,
+        /** Comisión del marketplace en la unidad monetaria del pago. */
+        @JsonProperty("marketplace_fee") BigDecimal marketplaceFee) {
 
     /** Constructor compatible con preferencias creadas antes de usar cuentas por sucursal. */
     public PreferenciaRequest(List<Item> items, String externalReference, String notificationUrl,
                               Payer payer) {
-        this(items, externalReference, notificationUrl, payer, Map.of());
+        this(items, externalReference, notificationUrl, payer, Map.of(), null);
+    }
+
+    public PreferenciaRequest(List<Item> items, String externalReference, String notificationUrl,
+                              Payer payer, Map<String, String> metadata) {
+        this(items, externalReference, notificationUrl, payer, metadata, null);
     }
 
     /** Ítem de la preferencia enviada al checkout. */

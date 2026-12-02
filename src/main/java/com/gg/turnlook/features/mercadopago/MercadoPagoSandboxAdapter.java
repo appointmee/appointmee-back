@@ -17,6 +17,7 @@ import com.gg.turnlook.features.payment.records.PagoProveedor;
 
 import java.util.List;
 import java.util.Map;
+import java.math.RoundingMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -80,7 +81,10 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
                 properties.getNotificationUrl(),
                 new PreferenciaRequest.Payer(command.emailPagador()),
                 Map.of("appointmee_sucursal_id", String.valueOf(command.sucursalId()),
-                        "appointmee_provider_account", accountReference));
+                        "appointmee_provider_account", accountReference),
+                command.monto()
+                        .multiply(properties.getMarketplaceFeePercent())
+                        .divide(new java.math.BigDecimal("100"), 2, RoundingMode.HALF_UP));
 
         try {
             PreferenciaResponse response = api.crearPreferencia(

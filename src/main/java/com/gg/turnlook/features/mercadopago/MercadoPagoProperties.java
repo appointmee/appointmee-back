@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.mercadopago;
 
+import java.math.BigDecimal;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,8 @@ public class MercadoPagoProperties {
 
     /** Secreto de la app para validar la cabecera x-signature de los webhooks. */
     private String webhookSecret;
+    /** Porcentaje de comisión retenido por AppointMee en Split Payments. */
+    private BigDecimal marketplaceFeePercent = new BigDecimal("10.00");
 
     public String getWebhookSecret() {
         return webhookSecret;
@@ -24,6 +27,14 @@ public class MercadoPagoProperties {
 
     public void setWebhookSecret(String webhookSecret) {
         this.webhookSecret = webhookSecret;
+    }
+
+    public BigDecimal getMarketplaceFeePercent() {
+        return marketplaceFeePercent;
+    }
+
+    public void setMarketplaceFeePercent(BigDecimal marketplaceFeePercent) {
+        this.marketplaceFeePercent = marketplaceFeePercent;
     }
 
     public String getApiUrl() {
