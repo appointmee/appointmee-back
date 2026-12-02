@@ -14,6 +14,7 @@ import com.gg.turnlook.features.payment.records.PayoutResult;
 import com.gg.turnlook.features.payout.PaymentRelease;
 import com.gg.turnlook.features.payout.PaymentReleaseRepository;
 import com.gg.turnlook.features.payout.PayoutStatus;
+import com.gg.turnlook.features.payout.ReleaseStatus;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalRepository;
@@ -219,6 +220,23 @@ class PagoApiServiceTest {
         verify(payoutProvider).refund(any(RefundCommand.class));
         verify(financialOperationService).cambiarEstado(any(Pago.class), any(PaymentState.class),
                 any(SettlementState.class), any(FinancialOperationType.class), any(), any());
+    }
+
+    @Test
+    void reembolsosParcialesNoPuedenSuperarElImporteAcumulado() {
+        conRol("ROLE_ADMINISTRADOR");
+        PaymentRelease liquidacion = new PaymentRelease();
+        liquidacion.setProviderReference("MOCK-1");
+        PaymentRelease previo = new PaymentRelease();
+        previo.setAmount(new BigDecimal("1200.00"));
+        previo.setStatus(ReleaseStatus.REFUNDED);
+        when(releaseRepository.findByPagoIdAndStatusOrderByIdAsc(1, ReleaseStatus.REFUNDED))
+                .thenReturn(List.of(previo));
+        when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of(liquidacion, previo));
+
+        assertThrows(BadRequestException.class, () -> service.reembolsar(1, "admin@example.com",
+                new RefundRequestDTO(new BigDecimal("400.00"), "No asistió")));
+        verify(payoutProvider, never()).refund(any(RefundCommand.class));
     }
 
     private void conRol(String rol) {

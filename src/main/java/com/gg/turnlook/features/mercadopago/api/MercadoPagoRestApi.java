@@ -3,11 +3,13 @@ package com.gg.turnlook.features.mercadopago.api;
 import com.gg.turnlook.features.mercadopago.MercadoPagoProperties;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /** Implementación REST. Todas las escrituras llevan X-Idempotency-Key. */
 @Component
+@ConditionalOnProperty(name = "app.pagos.mercadopago.mock", havingValue = "false")
 public class MercadoPagoRestApi implements MercadoPagoApi {
 
     private final RestClient client;

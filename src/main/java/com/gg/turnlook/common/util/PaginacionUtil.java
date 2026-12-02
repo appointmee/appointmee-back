@@ -3,23 +3,23 @@ package com.gg.turnlook.common.util;
 import com.gg.turnlook.common.exception.BadRequestException;
 
 /**
- * Utilidad de paginaciÛn compartida para listados.
- * Centraliza el tamaÒo de p·gina y la validaciÛn del par·metro {@code page}.
+ * Utilidad de paginaci√≥n compartida para listados.
+ * Centraliza el tama√±o de p√°gina y la validaci√≥n del par√°metro {@code page}.
  */
 public final class PaginacionUtil {
 
-    /** TamaÒo de p·gina fijo usado por los listados paginados. */
+    /** Tama√±o de p√°gina fijo usado por los listados paginados. */
     public static final int TAMANO_PAGINA = 10;
 
     private PaginacionUtil() {
     }
 
     /**
-     * Convierte el par·metro de p·gina a entero validado.
-     * Acepta {@code null} o vacÌo como p·gina 0; rechaza negativos y valores no numÈricos.
+     * Convierte el par√°metro de p√°gina a entero validado.
+     * Acepta {@code null} o vac√≠o como p√°gina 0; rechaza negativos y valores no num√©ricos.
      *
      * @param valor valor recibido como texto
-     * @return n˙mero de p·gina base cero
+     * @return n√∫mero de p√°gina base cero
      * @throws BadRequestException si el valor es negativo o no es un entero
      */
     public static int pagina(String valor) {
@@ -29,12 +29,12 @@ public final class PaginacionUtil {
         try {
             int numero = Integer.parseInt(valor.trim());
             if (numero < 0) {
-                throw new BadRequestException("El par√°metro page no puede ser negativo");
+                throw new BadRequestException("El par√É¬°metro page no puede ser negativo");
             }
             return numero;
         } catch (NumberFormatException e) {
             throw new BadRequestException(
-                    "El par√°metro page debe ser un n√∫mero entero");
+                    "El par√É¬°metro page debe ser un n√É¬∫mero entero");
         }
     }
 

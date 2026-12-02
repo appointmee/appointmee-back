@@ -193,8 +193,13 @@ public class PagoApiService {
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("El monto del reembolso debe ser mayor a cero");
         }
-        if (request.amount().compareTo(pago.getAmount()) > 0) {
-            throw new BadRequestException("El monto supera el importe del pago");
+        BigDecimal reembolsado = releaseRepository.findByPagoIdAndStatusOrderByIdAsc(
+                        pago.getId(), ReleaseStatus.REFUNDED).stream()
+                .map(PaymentRelease::getAmount)
+                .filter(amount -> amount != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (reembolsado.add(request.amount()).compareTo(pago.getAmount()) > 0) {
+            throw new BadRequestException("El monto acumulado de reembolsos supera el importe del pago");
         }
 
         String referencia = releaseRepository.findByPagoIdOrderByIdAsc(pago.getId()).stream()
@@ -206,7 +211,9 @@ public class PagoApiService {
         String idempotencia = "refund-" + pago.getId() + "-" + request.amount().toPlainString();
         PayoutResult resultado = payoutProvider.refund(new RefundCommand(
                 referencia, request.amount(), request.reason(), idempotencia));
-        if (resultado.status() != PayoutStatus.REFUNDED && resultado.status() != PayoutStatus.PAID) {
+        if (resultado == null
+                || (resultado.status() != PayoutStatus.REFUNDED
+                    && resultado.status() != PayoutStatus.PAID)) {
             throw new ConflictException("No se pudo completar el reembolso");
         }
 

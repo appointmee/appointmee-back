@@ -3,7 +3,7 @@ package com.gg.turnlook.common.exception;
 import com.gg.turnlook.auth.dto.EstadoVerificacionResponse;
 
 /**
- * Excepci髇 del flujo de verificaci髇 de email con c骴igo de error y estado actual para que el cliente pueda reaccionar sin perder contexto.
+ * Excepci贸n del flujo de verificaci贸n de email con c贸digo de error y estado actual para que el cliente pueda reaccionar sin perder contexto.
  */
 public class CodigoVerificacionException extends BadRequestException {
     private final String code;
@@ -11,10 +11,10 @@ public class CodigoVerificacionException extends BadRequestException {
 
     public CodigoVerificacionException(String code, EstadoVerificacionResponse estado) {
         super("EMAIL_ALREADY_VERIFIED".equals(code)
-                ? "La cuenta ya est谩 verificada"
+                ? "La cuenta ya est脙隆 verificada"
                 : "VERIFICATION_ATTEMPTS_EXCEEDED".equals(code)
-                    ? "Alcanzaste el m谩ximo de intentos. Ped铆 un c贸digo nuevo."
-                    : "El c贸digo es incorrecto o venci贸");
+                    ? "Alcanzaste el m脙隆ximo de intentos. Ped脙颅 un c脙鲁digo nuevo."
+                    : "El c脙鲁digo es incorrecto o venci脙鲁");
         this.code = code;
         this.estado = estado;
     }

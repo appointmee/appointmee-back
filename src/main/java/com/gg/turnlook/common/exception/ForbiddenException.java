@@ -3,7 +3,7 @@ package com.gg.turnlook.common.exception;
 
 
 /**
- * Excepción de acceso prohibido que se traduce a HTTP 403.
+ * ExcepciÃ³n de acceso prohibido que se traduce a HTTP 403.
  */
 public class ForbiddenException extends RuntimeException {
 

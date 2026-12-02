@@ -3,7 +3,7 @@ package com.gg.turnlook.common.exception;
 
 
 /**
- * ExcepciÛn de solicitud inv·lida que se traduce a HTTP 400.
+ * Excepci√≥n de solicitud inv√°lida que se traduce a HTTP 400.
  */
 public class BadRequestException extends RuntimeException {
     public BadRequestException(String message) {

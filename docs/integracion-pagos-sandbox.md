@@ -7,7 +7,17 @@ sucursal tiene una configuración independiente en `payment_configurations`, con
 `account_reference` lógico. En sandbox, si la sucursal todavía no tiene configuración,
 se crea automáticamente como `sandbox-sucursal-<id>`.
 
-No se usan credenciales productivas ni se mueve dinero real.
+No se usan credenciales productivas ni se mueve dinero real. El proveedor simulado en
+memoria está activo por defecto:
+
+```properties
+app.pagos.mercadopago.mock=true
+app.pagos.mercadopago.simulation.status=pending
+```
+
+Para probar un pago aprobado o rechazado se puede cambiar `status` a `approved` o
+`rejected` y ajustar `status-detail`. La implementación REST real solo se habilita
+explícitamente con `app.pagos.mercadopago.mock=false`.
 
 ## Flujo
 

@@ -1,7 +1,7 @@
 package com.gg.turnlook.common.exception;
 
 /**
- * Excepción de cambio de contraseña con código de error específico para que el cliente distinga la causa.
+ * ExcepciÃ³n de cambio de contraseÃ±a con cÃ³digo de error especÃ­fico para que el cliente distinga la causa.
  */
 public class PasswordChangeException extends BadRequestException {
     private final String code;
