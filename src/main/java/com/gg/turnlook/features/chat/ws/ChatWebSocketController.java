@@ -4,19 +4,32 @@ import com.gg.turnlook.features.chat.MensajeService;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.MensajeResponseDTO;
 import java.security.Principal;
-import lombok.AllArgsConstructor;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import com.gg.turnlook.features.notificacion.RealtimeRedisRelay;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Controller;
 
 /** Entrada STOMP del chat. Persiste antes de reemitir a los participantes. */
-@AllArgsConstructor
 @Controller
 public class ChatWebSocketController {
 
     private final MensajeService mensajeService;
     private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired(required = false)
+    private RealtimeRedisRelay redisRelay;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    public ChatWebSocketController(MensajeService mensajeService,
+                                   SimpMessagingTemplate messagingTemplate) {
+        this.mensajeService = mensajeService;
+        this.messagingTemplate = messagingTemplate;
+    }
 
     /**
      * Persiste el mensaje entrante y reemite el DTO resultante al tema de la conversación.
@@ -59,6 +72,15 @@ public class ChatWebSocketController {
      * @param mensaje mensaje o cambio de estado a difundir
      */
     private void difundir(Integer conversacionId, MensajeResponseDTO mensaje) {
-        messagingTemplate.convertAndSend("/topic/conversaciones/" + conversacionId, mensaje);
+        String destino = "/topic/conversaciones/" + conversacionId;
+        messagingTemplate.convertAndSend(destino, mensaje);
+        if (redisRelay != null) {
+            try {
+                redisRelay.publishPublic(destino,
+                        objectMapper.writeValueAsString(mensaje));
+            } catch (Exception ignored) {
+                // El mensaje ya está persistido; el outbox/notificación permite recuperar el estado.
+            }
+        }
     }
 }

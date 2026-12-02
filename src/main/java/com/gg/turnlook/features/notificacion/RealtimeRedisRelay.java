@@ -36,6 +36,10 @@ public class RealtimeRedisRelay {
         }
     }
 
+    public void publishPublic(String destination, String payload) {
+        publish(null, destination, payload);
+    }
+
     public record RedisEvent(String origin, String recipient, String destination, String payload) {
     }
 }

@@ -29,6 +29,10 @@ public class RealtimeRedisConfiguration {
                 RealtimeRedisRelay.RedisEvent event = objectMapper.readValue(
                         message.getBody(), RealtimeRedisRelay.RedisEvent.class);
                 if (!relay.nodeId().equals(event.origin())) {
+                    if (event.recipient() == null) {
+                        messagingTemplate.convertAndSend(event.destination(), event.payload());
+                        return;
+                    }
                     messagingTemplate.convertAndSendToUser(
                             event.recipient(), event.destination(), event.payload());
                 }
