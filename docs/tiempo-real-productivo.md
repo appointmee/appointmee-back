@@ -14,6 +14,7 @@
 ## Variables obligatorias de producción
 
 ```properties
+INTEGRATIONS_REQUIRED=true
 REALTIME_REDIS_ENABLED=true
 REDIS_URL=redis://:CLAVE@redis-host:6379
 WEBPUSH_ENABLED=true
@@ -21,6 +22,11 @@ WEBPUSH_SUBJECT=mailto:operaciones@dominio-real.com
 WEBPUSH_PUBLIC_KEY=...
 WEBPUSH_PRIVATE_KEY=...
 ```
+
+Con `INTEGRATIONS_REQUIRED=true`, el backend se niega a iniciar si chat,
+notificaciones o pagos quedan en modo mock, si faltan las claves VAPID, si Redis
+no está habilitado o si las URLs de OAuth/webhook no usan HTTPS. Esto evita
+desplegar accidentalmente una integración incompleta.
 
 Las claves se deben cargar como secretos del proveedor de despliegue. Nunca deben
 quedar en Git, issues o conversaciones.
