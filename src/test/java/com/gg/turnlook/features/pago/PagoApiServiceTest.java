@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -173,7 +174,7 @@ class PagoApiServiceTest {
         assertEquals(SettlementState.RELEASED, dto.settlementState());
         verify(payoutProvider).pay(any(PayoutCommand.class));
         verify(releaseRepository).save(any(PaymentRelease.class));
-        verify(financialOperationService).cambiarEstado(any(Pago.class), any(PaymentState.class),
+        verify(financialOperationService, times(2)).cambiarEstado(any(Pago.class), any(PaymentState.class),
                 any(SettlementState.class), any(FinancialOperationType.class), any(), any());
     }
 

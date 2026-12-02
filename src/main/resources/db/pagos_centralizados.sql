@@ -110,6 +110,10 @@ CREATE TABLE IF NOT EXISTS payment_configurations (
     sucursal_id     INTEGER      NOT NULL REFERENCES sucursales(id) ON DELETE CASCADE,
     provider_code   VARCHAR(30)  NOT NULL DEFAULT 'MERCADOPAGO',
     account_reference VARCHAR(100) NOT NULL DEFAULT 'sandbox-default',
+    oauth_connected BOOLEAN NOT NULL DEFAULT false,
+    oauth_account_id VARCHAR(100),
+    oauth_state VARCHAR(120),
+    oauth_state_expires_at TIMESTAMP,
     enabled_methods VARCHAR(500) NOT NULL DEFAULT 'credit_card,debit_card,account_money',
     environment     VARCHAR(20)  NOT NULL DEFAULT 'TEST',
     active          BOOLEAN      NOT NULL DEFAULT true,
@@ -119,6 +123,14 @@ CREATE TABLE IF NOT EXISTS payment_configurations (
 
 ALTER TABLE payment_configurations
     ADD COLUMN IF NOT EXISTS account_reference VARCHAR(100) NOT NULL DEFAULT 'sandbox-default';
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_connected BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_account_id VARCHAR(100);
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_state VARCHAR(120);
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_state_expires_at TIMESTAMP;
 
 
 -- SCRUM-353: resultados persistidos de las órdenes de pago simuladas.

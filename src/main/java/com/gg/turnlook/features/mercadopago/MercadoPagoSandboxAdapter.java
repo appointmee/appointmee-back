@@ -63,6 +63,7 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
                     .findBySucursalIdAndProviderCode(command.sucursalId(), "MERCADOPAGO")
                     .filter(PaymentConfiguration::isActive)
                     .filter(config -> config.getEnvironment() == PaymentEnvironment.TEST)
+                    .filter(PaymentConfiguration::isOauthConnected)
                     .map(PaymentConfiguration::getAccountReference)
                     .filter(value -> value != null && !value.isBlank())
                     .orElseThrow(() -> new PaymentProviderException(

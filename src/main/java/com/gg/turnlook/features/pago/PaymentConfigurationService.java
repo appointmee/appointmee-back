@@ -1,6 +1,7 @@
 package com.gg.turnlook.features.pago;
 
 import com.gg.turnlook.features.sucursal.Sucursal;
+import com.gg.turnlook.features.mercadopago.MercadoPagoOAuthProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +18,12 @@ public class PaymentConfigurationService {
     public static final String MERCADOPAGO = "MERCADOPAGO";
 
     private final PaymentConfigurationRepository repository;
+    private final MercadoPagoOAuthProperties oauthProperties;
 
-    public PaymentConfigurationService(PaymentConfigurationRepository repository) {
+    public PaymentConfigurationService(PaymentConfigurationRepository repository,
+                                       MercadoPagoOAuthProperties oauthProperties) {
         this.repository = repository;
+        this.oauthProperties = oauthProperties;
     }
 
     @Transactional
@@ -36,6 +40,9 @@ public class PaymentConfigurationService {
         configuracion.setSucursal(sucursal);
         configuracion.setProviderCode(MERCADOPAGO);
         configuracion.setAccountReference("sandbox-sucursal-" + sucursal.getId());
+        configuracion.setOauthConnected(oauthProperties.isMock());
+        configuracion.setOauthAccountId(oauthProperties.isMock()
+                ? "sandbox-account-" + sucursal.getId() : null);
         configuracion.setEnvironment(PaymentEnvironment.TEST);
         configuracion.setActive(true);
         return repository.save(configuracion);

@@ -110,28 +110,23 @@ class LiquidacionPorTurnoTest {
     }
 
     @Test
-    @DisplayName("Un turno realizado con pago CAPTURED genera exactamente una orden de liberación")
-    void turnoRealizadoGeneraUnaSolaOrdenReleasePendingYLuegoReleased() {
-        when(payoutProvider.pay(any(PayoutCommand.class))).thenReturn(new PayoutResult(
-                "PAYOUT-1", PayoutStatus.PAID, "MOCK-1", LocalDateTime.now()));
-
+    @DisplayName("Un turno realizado prepara una orden pendiente de aprobación")
+    void turnoRealizadoPreparaUnaSolaOrdenPendiente() {
         service.liquidarPorTurnoRealizado(22);
         service.liquidarPorTurnoRealizado(22);
 
-        verify(payoutProvider, times(1)).pay(any(PayoutCommand.class));
-        assertEquals(SettlementState.RELEASED, pago.getSettlementState());
+        verifyNoInteractions(payoutProvider);
+        assertEquals(SettlementState.RELEASE_PENDING, pago.getSettlementState());
         assertEquals(1, ordenesGuardadas.stream()
                 .filter(orden -> "payout-1".equals(orden.getIdempotencyKey())).count());
         PaymentRelease orden = ordenesGuardadas.stream()
                 .filter(rel -> "payout-1".equals(rel.getIdempotencyKey())).findFirst().orElseThrow();
-        assertEquals(ReleaseStatus.RELEASED, orden.getStatus());
-        assertEquals("MOCK-1", orden.getProviderReference());
+        assertEquals(ReleaseStatus.PENDING, orden.getStatus());
+        assertEquals(null, orden.getProviderReference());
         assertEquals(new BigDecimal("1500.00"), orden.getAmount());
         verify(financialOperationService).cambiarEstado(pago, PaymentState.CAPTURED,
                 SettlementState.RELEASE_PENDING, FinancialOperationType.RELEASE_REQUESTED,
                 null, "SISTEMA");
-        verify(financialOperationService).cambiarEstado(pago, PaymentState.CAPTURED,
-                SettlementState.RELEASED, FinancialOperationType.RELEASED, "MOCK-1", "SISTEMA");
     }
 
     @Test
@@ -158,23 +153,13 @@ class LiquidacionPorTurnoTest {
     }
 
     @Test
-    @DisplayName("Pago rechazado por el proveedor: REFUND_PENDING y reembolso simulado")
-    void liberacionRechazadaDerivaEnReembolso() {
-        when(payoutProvider.pay(any(PayoutCommand.class))).thenReturn(new PayoutResult(
-                "PAYOUT-1", PayoutStatus.FAILED, null, LocalDateTime.now()));
-        when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of());
-        when(payoutProvider.refund(any(RefundCommand.class))).thenReturn(new PayoutResult(
-                "REF-1", PayoutStatus.REFUNDED, "MOCK-REF-1", LocalDateTime.now()));
-
+    @DisplayName("La preparación de liquidación no ejecuta transferencias")
+    void preparacionNoEjecutaTransferencias() {
         service.liquidarPorTurnoRealizado(22);
 
-        verify(financialOperationService).cambiarEstado(pago, PaymentState.CAPTURED,
-                SettlementState.REFUND_PENDING, FinancialOperationType.RELEASE_FAILED,
-                null, "SISTEMA");
-        verify(payoutProvider).refund(any(RefundCommand.class));
-        assertEquals(SettlementState.REFUNDED, pago.getSettlementState());
-        assertEquals(1, ordenesGuardadas.stream()
-                .filter(orden -> "refund-1-1500.00".equals(orden.getIdempotencyKey())).count());
+        verifyNoInteractions(payoutProvider);
+        assertEquals(SettlementState.RELEASE_PENDING, pago.getSettlementState());
+        assertEquals(ReleaseStatus.PENDING, ordenesGuardadas.get(0).getStatus());
     }
 
     @Test

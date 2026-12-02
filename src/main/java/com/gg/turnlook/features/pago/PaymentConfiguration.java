@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -44,6 +45,21 @@ public class PaymentConfiguration {
     /** Identificador lógico de la cuenta del proveedor asociada a esta sucursal. */
     @Column(name = "account_reference", nullable = false, length = 100)
     private String accountReference;
+
+    /** Indica si el local completó la vinculación OAuth con Mercado Pago. */
+    @Column(name = "oauth_connected", nullable = false)
+    private boolean oauthConnected;
+
+    /** Identificador público de la cuenta vinculada; nunca contiene tokens. */
+    @Column(name = "oauth_account_id", length = 100)
+    private String oauthAccountId;
+
+    /** Estado temporal de OAuth, con vencimiento y uso único. */
+    @Column(name = "oauth_state", length = 120)
+    private String oauthState;
+
+    @Column(name = "oauth_state_expires_at")
+    private LocalDateTime oauthStateExpiresAt;
 
     /** Métodos habilitados separados por coma, administrados desde el backend. */
     @Column(name = "enabled_methods", length = 500)

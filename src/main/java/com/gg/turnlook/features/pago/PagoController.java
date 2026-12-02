@@ -54,7 +54,7 @@ public class PagoController {
 
     @PostMapping("/{id}/payout")
     @PreAuthorize("hasAnyRole('EMPLEADOR','ADMINISTRADOR')")
-    @Operation(summary = "Liquidar un pago a la sucursal acreedora")
+    @Operation(summary = "Aprobar y ejecutar la liquidación pendiente")
     public PagoResponseDTO liquidar(@PathVariable Integer id,
                                     @AuthenticationPrincipal String email,
                                     @Valid @RequestBody PayoutRequestDTO request) {

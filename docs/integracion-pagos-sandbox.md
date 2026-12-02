@@ -27,8 +27,12 @@ explícitamente con `app.pagos.mercadopago.mock=false`.
    de la sucursal.
 4. El webhook valida firma, deduplica por proveedor/evento y procesa mediante outbox.
 5. Un pago aprobado pasa a `CAPTURED/HELD_POLICY`; uno rechazado pasa a `FAILED/NOT_DUE`.
-6. Al realizarse el turno, `PayoutProvider` solicita la liquidación simulada.
-7. Solo una respuesta `PAID` permite pasar a `RELEASED`.
+6. Cada sucursal puede iniciar su vinculación en
+   `GET /pagos/mercadopago/oauth/{sucursalId}/authorize`.
+7. El callback valida `state` de un solo uso y completa la cuenta sandbox simulada.
+8. Al realizarse el turno, se prepara una orden `RELEASE_PENDING`.
+9. Un empleador o administrador debe aprobarla mediante `POST /pagos/{id}/payout`.
+10. Solo una respuesta `PAID` permite pasar a `RELEASED`.
 
 ## Extensión de liquidaciones
 
@@ -42,3 +46,12 @@ app.pagos.payout.mock=true
 Para incorporar otro método, se debe implementar `PayoutProvider`, conservar las claves de
 idempotencia y seleccionar el adaptador desde configuración. El mock permanece disponible
 para pruebas y desarrollo.
+
+## Reglas de negocio configuradas
+
+- Moneda: ARS.
+- Comisión del marketplace: 10 % (`marketplace_fee` en la integración real).
+- No hay reembolsos parciales: un reembolso aprobado devuelve el importe completo.
+- Cancelación del cliente: permitida hasta 3 horas antes del turno.
+- Inasistencia: sin reembolso.
+- La aprobación manual es obligatoria para toda liquidación.

@@ -110,8 +110,8 @@ class GestionFinancieraCasosTest {
     }
 
     @Test
-    @DisplayName("Error de liberación: un fallo del proveedor no registra orden ni asiento")
-    void errorDeLiberacionNoRegistraOrdenNiAsiento() {
+    @DisplayName("Error de aprobación: un fallo del proveedor no libera el pago")
+    void errorDeLiberacionNoLiberaElPago() {
         when(payoutProvider.pay(any(PayoutCommand.class)))
                 .thenThrow(new PaymentProviderException("payout caído", new RuntimeException()));
 
@@ -120,9 +120,10 @@ class GestionFinancieraCasosTest {
                         new com.gg.turnlook.features.pago.dto.PayoutRequestDTO("Turno realizado")));
 
         verify(releaseRepository, never()).save(any());
-        verify(financialOperationService, never()).cambiarEstado(
-                any(), any(), any(), any(), any(), any());
-        assertEquals(SettlementState.HELD_POLICY, pago.getSettlementState());
+        verify(financialOperationService).cambiarEstado(pago, PaymentState.CAPTURED,
+                SettlementState.RELEASE_PENDING, FinancialOperationType.RELEASE_REQUESTED,
+                null, "empleador@example.com");
+        assertEquals(SettlementState.RELEASE_PENDING, pago.getSettlementState());
     }
 
     @Test
