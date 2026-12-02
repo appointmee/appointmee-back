@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Suscripción de la liquidación simulada a los eventos del ciclo de vida del turno.
+ * Suscripción de la preparación de liquidaciones a los eventos del ciclo de vida del turno.
  *
  * <p>Escucha después del commit para que una falla del proveedor de payouts nunca
  * revierta el cambio de estado del turno. Toda excepción queda aislada y se registra
@@ -26,7 +26,7 @@ public class LiquidacionTurnoListener {
     private final PagoApiService pagoApiService;
 
     /**
-     * Genera la orden de liberación cuando el turno se realizó con pago capturado.
+     * Genera la orden pendiente cuando el turno se realizó con pago capturado.
      *
      * @param evento turno que pasó a REALIZADO
      */

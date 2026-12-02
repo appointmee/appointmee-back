@@ -1,8 +1,6 @@
 package com.gg.turnlook.features.pago;
 
 import com.gg.turnlook.features.sucursal.Sucursal;
-
-import com.gg.turnlook.features.sucursal.Sucursal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,7 +11,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -42,6 +42,25 @@ public class PaymentConfiguration {
     @Column(name = "provider_code", nullable = false, length = 30)
     private String providerCode = "MERCADOPAGO";
 
+    /** Identificador lógico de la cuenta del proveedor asociada a esta sucursal. */
+    @Column(name = "account_reference", nullable = false, length = 100)
+    private String accountReference;
+
+    /** Indica si el local completó la vinculación OAuth con Mercado Pago. */
+    @Column(name = "oauth_connected", nullable = false)
+    private boolean oauthConnected;
+
+    /** Identificador público de la cuenta vinculada; nunca contiene tokens. */
+    @Column(name = "oauth_account_id", length = 100)
+    private String oauthAccountId;
+
+    /** Estado temporal de OAuth, con vencimiento y uso único. */
+    @Column(name = "oauth_state", length = 120)
+    private String oauthState;
+
+    @Column(name = "oauth_state_expires_at")
+    private LocalDateTime oauthStateExpiresAt;
+
     /** Métodos habilitados separados por coma, administrados desde el backend. */
     @Column(name = "enabled_methods", length = 500)
     private String enabledMethods = "credit_card,debit_card,account_money";
@@ -54,4 +73,13 @@ public class PaymentConfiguration {
     /** Permite deshabilitar un proveedor sin borrar su configuración histórica. */
     @Column(nullable = false)
     private boolean active = true;
+
+    @PrePersist
+    void completarCuentaSandbox() {
+        if (accountReference == null || accountReference.isBlank()) {
+            accountReference = sucursal == null || sucursal.getId() == null
+                    ? "sandbox-default"
+                    : "sandbox-sucursal-" + sucursal.getId();
+        }
+    }
 }

@@ -15,5 +15,13 @@ public record CrearCobroCommand(
         /** Email del pagador, usado como payer en la preferencia. */
         String emailPagador,
         /** Clave enviada al proveedor para no duplicar el cobro ante reintentos. */
-        String idempotencyKey) {
+        String idempotencyKey,
+        /** Sucursal que recibe el cobro; permite seleccionar su cuenta de proveedor. */
+        Integer sucursalId) {
+
+    /** Constructor compatible con integraciones que todavía no informan sucursal. */
+    public CrearCobroCommand(Integer pagoId, BigDecimal monto, String moneda, String descripcion,
+                             String emailPagador, String idempotencyKey) {
+        this(pagoId, monto, moneda, descripcion, emailPagador, idempotencyKey, null);
+    }
 }

@@ -5,6 +5,9 @@ import com.gg.turnlook.features.mercadopago.api.PagoApiResponse;
 import com.gg.turnlook.features.mercadopago.api.PreferenciaRequest;
 import com.gg.turnlook.features.mercadopago.api.PreferenciaResponse;
 import com.gg.turnlook.features.pago.Pago;
+import com.gg.turnlook.features.pago.PaymentConfiguration;
+import com.gg.turnlook.features.pago.PaymentConfigurationRepository;
+import com.gg.turnlook.features.pago.PaymentEnvironment;
 import com.gg.turnlook.features.payment.PaymentGateway;
 import com.gg.turnlook.features.payment.PaymentProviderException;
 import com.gg.turnlook.features.payment.comandos.CrearCobroCommand;
@@ -13,6 +16,9 @@ import com.gg.turnlook.features.payment.records.PagoProveedor;
 
 
 import java.util.List;
+import java.util.Map;
+import java.math.RoundingMode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,10 +30,18 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
 
     private final MercadoPagoApi api;
     private final MercadoPagoProperties properties;
+    private final PaymentConfigurationRepository configurationRepository;
 
     public MercadoPagoSandboxAdapter(MercadoPagoApi api, MercadoPagoProperties properties) {
+        this(api, properties, null);
+    }
+
+    @Autowired
+    public MercadoPagoSandboxAdapter(MercadoPagoApi api, MercadoPagoProperties properties,
+                                     PaymentConfigurationRepository configurationRepository) {
         this.api = api;
         this.properties = properties;
+        this.configurationRepository = configurationRepository;
     }
 
     /**
@@ -42,6 +56,20 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
      */
     @Override
     public CobroCreado crearCobro(CrearCobroCommand command) {
+        String accountReference;
+        if (configurationRepository == null || command.sucursalId() == null) {
+            accountReference = "sandbox-default";
+        } else {
+            accountReference = configurationRepository
+                    .findBySucursalIdAndProviderCode(command.sucursalId(), "MERCADOPAGO")
+                    .filter(PaymentConfiguration::isActive)
+                    .filter(config -> config.getEnvironment() == PaymentEnvironment.TEST)
+                    .filter(PaymentConfiguration::isOauthConnected)
+                    .map(PaymentConfiguration::getAccountReference)
+                    .filter(value -> value != null && !value.isBlank())
+                    .orElseThrow(() -> new PaymentProviderException(
+                            "La sucursal no tiene una cuenta Mercado Pago activa", null));
+        }
         PreferenciaRequest request = new PreferenciaRequest(
                 List.of(new PreferenciaRequest.Item(
                         "Cobro turno " + command.pagoId(),
@@ -51,7 +79,12 @@ public class MercadoPagoSandboxAdapter implements PaymentGateway {
                         command.monto())),
                 String.valueOf(command.pagoId()),
                 properties.getNotificationUrl(),
-                new PreferenciaRequest.Payer(command.emailPagador()));
+                new PreferenciaRequest.Payer(command.emailPagador()),
+                Map.of("appointmee_sucursal_id", String.valueOf(command.sucursalId()),
+                        "appointmee_provider_account", accountReference),
+                command.monto()
+                        .multiply(properties.getMarketplaceFeePercent())
+                        .divide(new java.math.BigDecimal("100"), 2, RoundingMode.HALF_UP));
 
         try {
             PreferenciaResponse response = api.crearPreferencia(

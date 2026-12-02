@@ -1,13 +1,13 @@
 package com.gg.turnlook.common.exception;
 
 /**
- * Excepci�n lanzada cuando las credenciales son v�lidas pero la cuenta no verific� su email. Incluye un token temporal para continuar el flujo de verificaci�n.
+ * Excepción lanzada cuando las credenciales son válidas pero la cuenta no verificó su email. Incluye un token temporal para continuar el flujo de verificación.
  */
 public class EmailNoVerificadoException extends RuntimeException {
     private final String verificationToken;
 
     public EmailNoVerificadoException(String verificationToken) {
-        super("Verificá tu email para iniciar sesión");
+        super("VerificÃ¡ tu email para iniciar sesiÃ³n");
         this.verificationToken = verificationToken;
     }
 

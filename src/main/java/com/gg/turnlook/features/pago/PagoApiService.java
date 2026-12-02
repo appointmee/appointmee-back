@@ -31,8 +31,6 @@ import com.gg.turnlook.features.sucursal.SucursalService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,8 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class PagoApiService {
-
-    private static final Logger log = LoggerFactory.getLogger(PagoApiService.class);
 
     /** Actor used by flows triggered by events, where there is no authenticated user. */
     private static final String ACTOR_SISTEMA = "SISTEMA";
@@ -115,11 +111,9 @@ public class PagoApiService {
     /**
      * Solicita la transferencia de un pago retenido a la sucursal acreedora.
      *
-     * <p>La clave {@code payout-} seguida del ID del pago se valida antes de llamar
-     * al proveedor porque
-     * {@link PaymentRelease} la declara única: evita pagos duplicados ante reintentos.
-     * El cambio a {@link SettlementState#RELEASED} se registra en el ledger en la misma
-     * transacción que la orden de pago.</p>
+     * <p>La orden se prepara automáticamente al realizarse el turno, pero esta operación
+     * es la aprobación manual obligatoria. Solo una respuesta {@link PayoutStatus#PAID}
+     * permite cambiar a {@link SettlementState#RELEASED}.</p>
      *
      * @param pagoId pago a liquidar
      * @param email email del empleador o administrador que opera
@@ -134,13 +128,31 @@ public class PagoApiService {
         Pago pago = buscar(pagoId);
         verificarEscritura(pago, email);
         if (pago.getPaymentState() != PaymentState.CAPTURED
-                || pago.getSettlementState() != SettlementState.HELD_POLICY) {
+                || (pago.getSettlementState() != SettlementState.HELD_POLICY
+                    && pago.getSettlementState() != SettlementState.RELEASE_PENDING)) {
             throw new ConflictException("El pago no está listo para liquidar");
         }
 
         String idempotencia = "payout-" + pago.getId();
-        if (releaseRepository.existsByIdempotencyKey(idempotencia)) {
+        if (releaseRepository.existsByIdempotencyKey(idempotencia)
+                && releaseRepository.findByIdempotencyKey(idempotencia).isEmpty()) {
             throw new ConflictException("La liquidación ya fue solicitada");
+        }
+        PaymentRelease liberacion = releaseRepository.findByIdempotencyKey(idempotencia)
+                .orElseGet(() -> {
+                    PaymentRelease nueva = nuevaOrden(pago, pago.getAmount(), ReleaseStatus.PENDING,
+                            request.reason(), idempotencia, null);
+                    financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
+                            SettlementState.RELEASE_PENDING,
+                            FinancialOperationType.RELEASE_REQUESTED, null, email);
+                    PaymentRelease guardada = releaseRepository.saveAndFlush(nueva);
+                    return guardada == null ? nueva : guardada;
+                });
+        if (liberacion.getStatus() == ReleaseStatus.RELEASED) {
+            throw new ConflictException("La liquidación ya fue confirmada");
+        }
+        if (liberacion.getStatus() != ReleaseStatus.PENDING) {
+            throw new ConflictException("La liquidación no está pendiente de aprobación");
         }
 
         PayoutResult resultado = payoutProvider.pay(new PayoutCommand(
@@ -148,22 +160,26 @@ public class PagoApiService {
                 pago.getSucursal().getId(),
                 "PAYOUT-" + pago.getId(),
                 idempotencia));
+        if (resultado == null || resultado.status() != PayoutStatus.PAID) {
+            liberacion.setStatus(ReleaseStatus.FAILED);
+            liberacion.setProviderReference(resultado == null ? null : resultado.providerReference());
+            releaseRepository.save(liberacion);
+            throw new ConflictException("La liquidación no fue confirmada por el proveedor");
+        }
 
-        PaymentRelease liberacion = new PaymentRelease();
-        liberacion.setPago(pago);
-        liberacion.setTurnoId(pago.getTurno().getId());
-        liberacion.setAmount(pago.getAmount());
-        liberacion.setReason(request.reason());
         liberacion.setStatus(ReleaseStatus.RELEASED);
-        liberacion.setIdempotencyKey(idempotencia);
         liberacion.setProviderReference(resultado.providerReference());
-        liberacion.setRequestedAt(LocalDateTime.now());
         liberacion.setReleasedAt(LocalDateTime.now());
         releaseRepository.save(liberacion);
 
+        if (pago.getSettlementState() != SettlementState.RELEASE_PENDING) {
+            financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
+                    SettlementState.RELEASE_PENDING, FinancialOperationType.RELEASE_REQUESTED,
+                    null, email);
+        }
         financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
-                SettlementState.RELEASED, FinancialOperationType.RELEASED,
-                resultado.providerReference(), email);
+                    SettlementState.RELEASED, FinancialOperationType.RELEASED,
+                    resultado.providerReference(), email);
         return mapear(pago);
     }
 
@@ -190,8 +206,8 @@ public class PagoApiService {
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("El monto del reembolso debe ser mayor a cero");
         }
-        if (request.amount().compareTo(pago.getAmount()) > 0) {
-            throw new BadRequestException("El monto supera el importe del pago");
+        if (request.amount().compareTo(pago.getAmount()) != 0) {
+            throw new BadRequestException("Solo se permiten reembolsos por el importe total del pago");
         }
 
         String referencia = releaseRepository.findByPagoIdOrderByIdAsc(pago.getId()).stream()
@@ -203,7 +219,9 @@ public class PagoApiService {
         String idempotencia = "refund-" + pago.getId() + "-" + request.amount().toPlainString();
         PayoutResult resultado = payoutProvider.refund(new RefundCommand(
                 referencia, request.amount(), request.reason(), idempotencia));
-        if (resultado.status() != PayoutStatus.REFUNDED && resultado.status() != PayoutStatus.PAID) {
+        if (resultado == null
+                || (resultado.status() != PayoutStatus.REFUNDED
+                    && resultado.status() != PayoutStatus.PAID)) {
             throw new ConflictException("No se pudo completar el reembolso");
         }
 
@@ -218,11 +236,9 @@ public class PagoApiService {
     /**
      * Liquidación automática disparada por el evento de turno REALIZADO.
      *
-     * <p>Crea la orden en estado {@code PENDING} (RELEASE_PENDING) antes de llamar al
-     * proveedor. Si la transferencia se confirma se registra RELEASED; si el pago es
-     * rechazado se pasa a REFUND_PENDING y se simula el reembolso. Un evento duplicado
-     * no genera una segunda orden: la clave {@code payout-<pagoId>} y el constraint
-     * único de {@link PaymentRelease} lo impiden.</p>
+     * <p>Crea la orden en estado {@code PENDING} y deja el pago en
+     * {@link SettlementState#RELEASE_PENDING}. La transferencia solo se ejecuta después
+     * de la aprobación manual en {@link #liquidar(Integer, String, PayoutRequestDTO)}.</p>
      *
      * @param turnoId turno que pasó a REALIZADO
      */
@@ -248,32 +264,7 @@ public class PagoApiService {
                 SettlementState.RELEASE_PENDING, FinancialOperationType.RELEASE_REQUESTED,
                 null, ACTOR_SISTEMA);
 
-        PayoutResult resultado = null;
-        try {
-            resultado = payoutProvider.pay(new PayoutCommand(pago.getAmount(),
-                    pago.getSucursal().getId(), "PAYOUT-" + pago.getId(), idempotencia));
-        } catch (RuntimeException ex) {
-            log.warn("Fallo el payout del pago {}: {}", pago.getId(), ex.getClass().getSimpleName());
-        }
-
-        if (resultado == null || resultado.status() != PayoutStatus.PAID) {
-            orden.setStatus(ReleaseStatus.FAILED);
-            orden.setProviderReference(resultado == null ? null : resultado.providerReference());
-            releaseRepository.save(orden);
-            financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
-                    SettlementState.REFUND_PENDING, FinancialOperationType.RELEASE_FAILED,
-                    orden.getProviderReference(), ACTOR_SISTEMA);
-            reembolsarAutomatico(pago, pago.getAmount(), "Liberación rechazada por el proveedor");
-            return;
-        }
-
-        orden.setStatus(ReleaseStatus.RELEASED);
-        orden.setProviderReference(resultado.providerReference());
-        orden.setReleasedAt(LocalDateTime.now());
-        releaseRepository.save(orden);
-        financialOperationService.cambiarEstado(pago, PaymentState.CAPTURED,
-                SettlementState.RELEASED, FinancialOperationType.RELEASED,
-                resultado.providerReference(), ACTOR_SISTEMA);
+        // La orden queda pendiente hasta que un empleador o administrador la apruebe.
     }
 
     /**

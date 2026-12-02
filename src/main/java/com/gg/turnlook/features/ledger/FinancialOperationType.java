@@ -6,6 +6,8 @@ public enum FinancialOperationType {
     CREATED,
     /** Pago aprobado por el proveedor. */
     APPROVED,
+    /** Pago rechazado por el proveedor antes de la captura. */
+    PAYMENT_FAILED,
     /** Retención del importe a la espera de liquidación. */
     DEBIT_REGISTERED,
     /** Solicitud de transferencia a la sucursal. */
