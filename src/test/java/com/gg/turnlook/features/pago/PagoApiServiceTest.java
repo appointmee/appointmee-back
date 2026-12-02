@@ -14,7 +14,6 @@ import com.gg.turnlook.features.payment.records.PayoutResult;
 import com.gg.turnlook.features.payout.PaymentRelease;
 import com.gg.turnlook.features.payout.PaymentReleaseRepository;
 import com.gg.turnlook.features.payout.PayoutStatus;
-import com.gg.turnlook.features.payout.ReleaseStatus;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalRepository;
@@ -202,11 +201,11 @@ class PagoApiServiceTest {
         when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of());
 
         assertThrows(ConflictException.class, () -> service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("500.00"), "No asistió")));
+                new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió")));
     }
 
     @Test
-    void reembolsarParcialCambiaEstadoYCuentaEnLedger() {
+    void reembolsarTotalCambiaEstadoYCuentaEnLedger() {
         conRol("ROLE_ADMINISTRADOR");
         PaymentRelease liberacion = new PaymentRelease();
         liberacion.setProviderReference("MOCK-1");
@@ -215,7 +214,7 @@ class PagoApiServiceTest {
                 "PAYOUT-1", PayoutStatus.REFUNDED, "MOCK-REFUND-1", LocalDateTime.now()));
 
         PagoResponseDTO dto = service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("500.00"), "No asistió"));
+                new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió"));
 
         assertEquals(SettlementState.REFUNDED, dto.settlementState());
         verify(payoutProvider).refund(any(RefundCommand.class));
@@ -224,19 +223,10 @@ class PagoApiServiceTest {
     }
 
     @Test
-    void reembolsosParcialesNoPuedenSuperarElImporteAcumulado() {
+    void noSePermitenReembolsosParciales() {
         conRol("ROLE_ADMINISTRADOR");
-        PaymentRelease liquidacion = new PaymentRelease();
-        liquidacion.setProviderReference("MOCK-1");
-        PaymentRelease previo = new PaymentRelease();
-        previo.setAmount(new BigDecimal("1200.00"));
-        previo.setStatus(ReleaseStatus.REFUNDED);
-        when(releaseRepository.findByPagoIdAndStatusOrderByIdAsc(1, ReleaseStatus.REFUNDED))
-                .thenReturn(List.of(previo));
-        when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of(liquidacion, previo));
-
         assertThrows(BadRequestException.class, () -> service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("400.00"), "No asistió")));
+                new RefundRequestDTO(new BigDecimal("1499.99"), "No asistió")));
         verify(payoutProvider, never()).refund(any(RefundCommand.class));
     }
 

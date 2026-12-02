@@ -206,8 +206,8 @@ class LiquidacionPorTurnoTest {
     }
 
     @Test
-    @DisplayName("El reembolso parcial queda auditado con su importe y motivo")
-    void reembolsoParcialQuedaAuditado() {
+    @DisplayName("El reembolso total queda auditado con su importe y motivo")
+    void reembolsoTotalQuedaAuditado() {
         conRol("ROLE_ADMINISTRADOR");
         PaymentRelease liberacion = new PaymentRelease();
         liberacion.setProviderReference("MOCK-1");
@@ -216,16 +216,16 @@ class LiquidacionPorTurnoTest {
                 "REF-1", PayoutStatus.REFUNDED, "MOCK-REF-1", LocalDateTime.now()));
 
         service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("500.00"), "No asistió"));
+                new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió"));
 
         ArgumentCaptor<RefundCommand> captor = ArgumentCaptor.forClass(RefundCommand.class);
         verify(payoutProvider).refund(captor.capture());
-        assertEquals("refund-1-500.00", captor.getValue().idempotencyKey());
+        assertEquals("refund-1-1500.00", captor.getValue().idempotencyKey());
         PaymentRelease auditoria = ordenesGuardadas.stream()
-                .filter(orden -> "refund-1-500.00".equals(orden.getIdempotencyKey()))
+                .filter(orden -> "refund-1-1500.00".equals(orden.getIdempotencyKey()))
                 .findFirst().orElseThrow();
         assertEquals(ReleaseStatus.REFUNDED, auditoria.getStatus());
-        assertEquals(new BigDecimal("500.00"), auditoria.getAmount());
+        assertEquals(new BigDecimal("1500.00"), auditoria.getAmount());
         assertEquals("No asistió", auditoria.getReason());
     }
 

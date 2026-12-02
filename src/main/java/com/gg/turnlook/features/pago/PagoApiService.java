@@ -206,13 +206,8 @@ public class PagoApiService {
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("El monto del reembolso debe ser mayor a cero");
         }
-        BigDecimal reembolsado = releaseRepository.findByPagoIdAndStatusOrderByIdAsc(
-                        pago.getId(), ReleaseStatus.REFUNDED).stream()
-                .map(PaymentRelease::getAmount)
-                .filter(amount -> amount != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (reembolsado.add(request.amount()).compareTo(pago.getAmount()) > 0) {
-            throw new BadRequestException("El monto acumulado de reembolsos supera el importe del pago");
+        if (request.amount().compareTo(pago.getAmount()) != 0) {
+            throw new BadRequestException("Solo se permiten reembolsos por el importe total del pago");
         }
 
         String referencia = releaseRepository.findByPagoIdOrderByIdAsc(pago.getId()).stream()

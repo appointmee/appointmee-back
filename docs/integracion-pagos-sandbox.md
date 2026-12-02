@@ -1,5 +1,9 @@
 # Integración de pagos sandbox
 
+> Para la documentación consolidada de arquitectura, OAuth, checkout, estados,
+> liquidaciones, políticas, configuración y pruebas, consultar
+> [`pagos-integracion-completa.md`](./pagos-integracion-completa.md).
+
 ## Alcance actual
 
 AppointMee cobra en Mercado Pago sandbox y registra el pago asociado al turno. Cada

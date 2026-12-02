@@ -186,7 +186,7 @@ class GestionFinancieraCasosTest {
 
         assertThrows(ConflictException.class,
                 () -> service.reembolsar(1, "empleador@example.com",
-                        new RefundRequestDTO(new BigDecimal("500.00"), "No asistió")));
+                        new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió")));
 
         assertEquals(SettlementState.HELD_POLICY, pago.getSettlementState());
         verify(financialOperationService, never()).cambiarEstado(
