@@ -23,14 +23,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.gg.turnlook.features.payment.PaymentGateway;
-import com.gg.turnlook.features.payment.PaymentState;
-import com.gg.turnlook.features.payment.records.PagoProveedor;
-import com.gg.turnlook.features.servicio.Servicio;
-import com.gg.turnlook.features.turno.EstadoTurno;
-import com.gg.turnlook.features.turno.Turno;
-import com.gg.turnlook.features.turno.TurnoService;
-import com.gg.turnlook.features.usuario.Usuario;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

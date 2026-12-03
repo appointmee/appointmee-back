@@ -19,11 +19,6 @@ import com.gg.turnlook.features.turno.TurnoService;
 
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
-import com.gg.turnlook.features.payment.PaymentGateway;
-import com.gg.turnlook.features.payment.PaymentState;
-import com.gg.turnlook.features.payment.records.PagoProveedor;
-import com.gg.turnlook.features.turno.EstadoTurno;
-import com.gg.turnlook.features.turno.TurnoService;
 import org.springframework.stereotype.Service;
 
 /** Orquesta el cobro usando solo el puerto de dominio, sin SDK del proveedor. */

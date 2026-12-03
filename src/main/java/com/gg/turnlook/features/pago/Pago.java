@@ -5,8 +5,6 @@ import com.gg.turnlook.features.payment.SettlementState;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.turno.Turno;
 
-import com.gg.turnlook.features.sucursal.Sucursal;
-import com.gg.turnlook.features.turno.Turno;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
