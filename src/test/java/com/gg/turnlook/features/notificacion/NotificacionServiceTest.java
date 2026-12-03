@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.common.exception.UnauthorizedException;
@@ -25,21 +26,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.data.domain.Pageable;
 
 class NotificacionServiceTest {
 
     private final NotificacionRepository notificacionRepository = mock(NotificacionRepository.class);
     private final UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
-    private final SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+    private final RealtimeOutboxRepository outboxRepository = mock(RealtimeOutboxRepository.class);
 
     private NotificacionService service;
 
     @BeforeEach
     void setUp() {
         service = new NotificacionService(notificacionRepository, usuarioRepository,
-                messagingTemplate);
+                outboxRepository, new ObjectMapper());
     }
 
     @Test
@@ -223,8 +223,7 @@ class NotificacionServiceTest {
 
         var dto = service.registrar(ana, TipoNotificacion.SISTEMA, "Aviso", "Novedad");
 
-        verify(messagingTemplate).convertAndSendToUser(
-                "ana@example.com", "/queue/notificaciones", dto);
+        verify(outboxRepository).save(any(RealtimeOutboxEvent.class));
     }
 
     @Test

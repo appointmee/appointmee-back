@@ -13,7 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,8 @@ public class NotificacionService {
 
     private final NotificacionRepository notificacionRepository;
     private final UsuarioRepository usuarioRepository;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final RealtimeOutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
 
     /**
      * Devuelve una página de notificaciones propias filtrada sólo por estado.
@@ -265,20 +267,14 @@ public class NotificacionService {
         if (email == null || email.isBlank()) {
             return;
         }
-        Runnable envio = () -> messagingTemplate.convertAndSendToUser(
-                email.toLowerCase(Locale.ROOT),
-                "/queue/notificaciones",
-                notificacion);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            envio.run();
-                        }
-                    });
-        } else {
-            envio.run();
+        try {
+            RealtimeOutboxEvent event = new RealtimeOutboxEvent();
+            event.setRecipient(email.toLowerCase(Locale.ROOT));
+            event.setDestination("/queue/notificaciones");
+            event.setPayload(objectMapper.writeValueAsString(notificacion));
+            outboxRepository.save(event);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("No se pudo serializar la notificación", error);
         }
     }
 

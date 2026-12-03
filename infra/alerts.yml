@@ -1,0 +1,17 @@
+groups:
+  - name: appointmee-realtime
+    rules:
+      - alert: RealtimeOutboxBacklog
+        expr: increase(spring_data_repository_invocations_seconds_count{repository="RealtimeOutboxRepository"}[5m]) > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El outbox de tiempo real está creciendo"
+      - alert: BackendDown
+        expr: up{job="appointmee-back"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AppointMee backend no responde"
