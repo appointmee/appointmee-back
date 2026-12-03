@@ -4,6 +4,7 @@ package com.gg.turnlook.features.ledger;
 public enum FinancialOperationType {
     /** Alta del cobro centralizado. */
     CREATED,
+    PAYMENT_FAILED,
     /** Pago aprobado por el proveedor. */
     APPROVED,
     /** Pago rechazado por el proveedor antes de la captura. */

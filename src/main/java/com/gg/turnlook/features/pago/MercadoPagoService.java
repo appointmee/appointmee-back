@@ -19,9 +19,10 @@ import com.gg.turnlook.features.turno.TurnoService;
 
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
-import com.gg.turnlook.features.servicio.Servicio;
+import com.gg.turnlook.features.payment.PaymentGateway;
+import com.gg.turnlook.features.payment.PaymentState;
+import com.gg.turnlook.features.payment.records.PagoProveedor;
 import com.gg.turnlook.features.turno.EstadoTurno;
-import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoService;
 import org.springframework.stereotype.Service;
 
@@ -141,11 +142,11 @@ public class MercadoPagoService {
             throw new IllegalArgumentException("El pago no referencia un turno");
         }
 
-        final Integer turnoId;
-        try {
-            turnoId = Integer.valueOf(pago.externalReference());
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("La referencia del turno no es válida", exception);
+        Pago interno = pagoRepository.findByExternalReference(pago.externalReference())
+                .orElseThrow(() -> new IllegalArgumentException("El pago no existe en AppointMee"));
+        Integer turnoId = interno.getTurno().getId();
+        if (pago.estado() == PaymentState.CAPTURED || pago.estado() == PaymentState.FAILED) {
+            cobroService.confirmarCobro(interno.getId(), pago.proveedorReferencia(), pago.estado());
         }
 
         return switch (pago.estado()) {
