@@ -2,104 +2,78 @@ package com.gg.turnlook.features.pago;
 
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
+import com.gg.turnlook.features.payment.PaymentGateway;
+import com.gg.turnlook.features.payment.PaymentState;
+import com.gg.turnlook.features.payment.records.PagoProveedor;
+import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.turno.EstadoTurno;
-import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoService;
-import com.mercadopago.exceptions.MPApiException;
-import com.mercadopago.exceptions.MPException;
-import java.util.Locale;
 import org.springframework.stereotype.Service;
 
-
-
-
-
-
+/** Orquesta el cobro usando solo el puerto de dominio, sin SDK del proveedor. */
 @Service
 public class MercadoPagoService {
 
-
-
     private final TurnoService turnoService;
-    private final MercadoPagoGateway mercadoPagoGateway;
+    private final PaymentGateway paymentGateway;
+    private final PagoRepository pagoRepository;
+    private final CobroService cobroService;
 
-
-    public MercadoPagoService(TurnoService turnoService, MercadoPagoGateway mercadoPagoGateway) {
+    public MercadoPagoService(TurnoService turnoService, PaymentGateway paymentGateway,
+                              PagoRepository pagoRepository, CobroService cobroService) {
         this.turnoService = turnoService;
-        this.mercadoPagoGateway = mercadoPagoGateway;
+        this.paymentGateway = paymentGateway;
+        this.pagoRepository = pagoRepository;
+        this.cobroService = cobroService;
     }
 
-
-
-    /// METODOS
-
-
-    public String pagar(Integer turnoId, String clienteEmail)
-            throws MPException, MPApiException {
-
-        Turno turno = turnoService.listarTurnoPorId(turnoId);
-
-        if(!turno.getCliente().getEmail().equals(clienteEmail)){
-            throw new ForbiddenException("No tenes permisos");
-        }
-
-        if(turno.getEstado() != EstadoTurno.PENDIENTE){
-            throw new ConflictException("Solo se pueden pagar turnos pendientes");
-        }
-
-        return mercadoPagoGateway.crearPreferencia(turno);
+    /** Devuelve texto plano (init_point) para compatibilidad con el front actual. */
+    public String pagar(Integer turnoId, String clienteEmail) {
+        return cobroService.iniciarCobro(turnoId, clienteEmail);
     }
 
-
-    public String procesarWebhook(Long pagoId) throws MPException, MPApiException {
-
-        PagoMercadoPago pago = mercadoPagoGateway.obtenerPago(pagoId);
+    public String procesarWebhook(Long pagoId) {
+        PagoProveedor pago = paymentGateway.consultarPago(String.valueOf(pagoId));
         if (pago.externalReference() == null || pago.externalReference().isBlank()) {
             throw new IllegalArgumentException("El pago no referencia un turno");
         }
 
-        final Integer turnoId;
-        try {
-            turnoId = Integer.valueOf(pago.externalReference());
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("La referencia del turno no es válida", exception);
+        Pago interno = pagoRepository.findByExternalReference(pago.externalReference())
+                .orElseThrow(() -> new IllegalArgumentException("El pago no existe en AppointMee"));
+        Integer turnoId = interno.getTurno().getId();
+        if (pago.estado() == PaymentState.CAPTURED || pago.estado() == PaymentState.FAILED) {
+            cobroService.confirmarCobro(interno.getId(), pago.proveedorReferencia(), pago.estado());
         }
 
-        if (pago.status() == null) {
-            throw new IllegalArgumentException("El pago no tiene un estado válido");
-        }
-
-        switch (pago.status().toLowerCase(Locale.ROOT)) {
-            case "approved" -> {
+        return switch (pago.estado()) {
+            case CAPTURED -> {
                 EstadoTurno estado = turnoService.setearPagoAprobado(turnoId);
-                return estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO
+                yield estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO
                         ? "Pago aprobado. Turno confirmado"
                         : "Pago aprobado, pero el turno no pudo confirmarse por su estado actual";
             }
-            case "rejected", "cancelled" -> {
+            case FAILED -> {
                 EstadoTurno estado = turnoService.setearPagoRechazado(turnoId);
-                return estado == EstadoTurno.PAGO_RECHAZADO
+                yield estado == EstadoTurno.PAGO_RECHAZADO
                         ? "Pago rechazado"
                         : "Resultado de pago recibido; turno no modificado";
             }
-            case "pending", "in_process", "authorized", "in_mediation" -> {
+            case AUTHORIZED, CREATED -> {
                 EstadoTurno estado = turnoService.verificarTurnoParaWebhook(turnoId);
-                if (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO) {
-                    return "El turno ya está confirmado; se ignoró el estado pendiente atrasado";
+                if (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO
+                        || estado == EstadoTurno.PAGO_RECHAZADO) {
+                    yield "El turno ya tiene un estado final; se ignoró el estado pendiente atrasado";
                 }
-                if (estado == EstadoTurno.PAGO_RECHAZADO) {
-                    return "El turno ya está rechazado; se ignoró el estado pendiente atrasado";
-                }
-                return "Pago pendiente de resolución";
+                yield "Pago pendiente de resolución";
             }
-            default -> {
+            case CHARGED_BACK -> {
                 turnoService.verificarTurnoParaWebhook(turnoId);
-                return "Estado de pago recibido sin cambios";
+                yield "Contracargo recibido; turno sin cambios";
             }
-        }
+            case REFUNDED, CANCELED -> {
+                turnoService.verificarTurnoParaWebhook(turnoId);
+                yield "Estado de pago recibido sin cambios";
+            }
+        };
     }
-
-
 }
-
-

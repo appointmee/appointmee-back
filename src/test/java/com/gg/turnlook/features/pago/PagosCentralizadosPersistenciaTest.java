@@ -1,10 +1,38 @@
 package com.gg.turnlook.features.pago;
 
+import com.gg.turnlook.features.ledger.FinancialOperation;
+import com.gg.turnlook.features.ledger.FinancialOperationRepository;
+import com.gg.turnlook.features.ledger.FinancialOperationService;
+import com.gg.turnlook.features.ledger.FinancialOperationType;
+import com.gg.turnlook.features.payment.PaymentState;
+import com.gg.turnlook.features.payment.SettlementState;
+import com.gg.turnlook.features.payment.comandos.PayoutCommand;
+import com.gg.turnlook.features.payment.records.PayoutResult;
+import com.gg.turnlook.features.payout.JpaPayoutStore;
+import com.gg.turnlook.features.payout.MockPayoutAdapter;
+import com.gg.turnlook.features.payout.PaymentRelease;
+import com.gg.turnlook.features.payout.PaymentReleaseRepository;
+import com.gg.turnlook.features.payout.PayoutOperationRepository;
+import com.gg.turnlook.features.payout.PayoutStatus;
+import com.gg.turnlook.features.servicio.Servicio;
+import com.gg.turnlook.features.servicio.ServicioRepository;
+import com.gg.turnlook.features.sucursal.Sucursal;
+import com.gg.turnlook.features.sucursal.SucursalRepository;
+import com.gg.turnlook.features.turno.Turno;
+import com.gg.turnlook.features.turno.TurnoRepository;
+import com.gg.turnlook.features.usuario.Usuario;
+import com.gg.turnlook.features.usuario.UsuarioRepository;
+import com.gg.turnlook.features.webhook.PaymentWebhookEvent;
+import com.gg.turnlook.features.webhook.PaymentWebhookEventRepository;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.gg.turnlook.features.pago.PayoutCommand;
+import com.gg.turnlook.features.pago.PayoutResult;
+import com.gg.turnlook.features.pago.PayoutStatus;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioRepository;
 import com.gg.turnlook.features.sucursal.Sucursal;
@@ -23,12 +51,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
+@Import({MockPayoutAdapter.class, JpaPayoutStore.class})
 class PagosCentralizadosPersistenciaTest {
 
     @Autowired private PagoRepository pagoRepository;
@@ -36,6 +66,8 @@ class PagosCentralizadosPersistenciaTest {
     @Autowired private PaymentReleaseRepository releaseRepository;
     @Autowired private FinancialOperationRepository operationRepository;
     @Autowired private PaymentConfigurationRepository configurationRepository;
+    @Autowired private PayoutOperationRepository payoutOperationRepository;
+    @Autowired private MockPayoutAdapter pagosAdapter;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private SucursalRepository sucursalRepository;
     @Autowired private ServicioRepository servicioRepository;
@@ -213,6 +245,27 @@ class PagosCentralizadosPersistenciaTest {
         assertTrue(bloqueo.getMessage().contains("append-only")
                 || (bloqueo.getCause() != null
                     && bloqueo.getCause().getMessage().contains("append-only")));
+    }
+
+    @Test
+    void liquidacionSimuladaPasaDeHeldPolicyAReleasedConElMock() {
+        Pago pago = pagoRepository.saveAndFlush(nuevoPago("ref-mock", "idem-mock-pago"));
+        pago.setPaymentState(PaymentState.CAPTURED);
+        pago.setSettlementState(SettlementState.HELD_POLICY);
+
+        PayoutResult resultado = pagosAdapter.pay(new PayoutCommand(
+                pago.getAmount(), sucursal.getId(), "mock-ref-1", "idem-mock-1"));
+        FinancialOperationService servicio = new FinancialOperationService(operationRepository);
+        servicio.cambiarEstado(pago, PaymentState.CAPTURED, SettlementState.RELEASED,
+                FinancialOperationType.RELEASED, resultado.providerReference(), "sistema");
+        entityManager.flush();
+        entityManager.clear();
+
+        Pago actualizado = pagoRepository.findById(pago.getId()).orElseThrow();
+        assertEquals(SettlementState.RELEASED, actualizado.getSettlementState());
+        assertEquals(PayoutStatus.PAID, pagosAdapter.getStatus("mock-ref-1"));
+        assertTrue(payoutOperationRepository.findByIdempotencyKey("idem-mock-1").isPresent());
+        assertEquals(1, operationRepository.findAllByPagoIdOrderByIdAsc(pago.getId()).size());
     }
 
     private Pago nuevoPago(String referencia, String idempotencia) {
