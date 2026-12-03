@@ -31,9 +31,11 @@ import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleadorRepository
 import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleadorService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoRepository;
+import com.gg.turnlook.auth.BloqueoUsuario;
 import com.gg.turnlook.features.turno.TurnoService;
 import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.usuario.Usuario;
@@ -52,7 +54,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** Verifica que los módulos disparen el evento correcto y no se detengan por él. */
+/** Verifica que los m├│dulos disparen el evento correcto y no se detengan por ├®l. */
 class NotificacionesPorEventosTest {
 
     private final NotificacionEventosService eventos = mock(NotificacionEventosService.class);
@@ -64,8 +66,11 @@ class NotificacionesPorEventosTest {
         ServicioService servicioService = mock(ServicioService.class);
         SucursalService sucursalService = mock(SucursalService.class);
         ReseniaService reseniaService = mock(ReseniaService.class);
+        EmpleadoDiasLaborablesService diasLaborablesService =
+                mock(EmpleadoDiasLaborablesService.class);
         TurnoService service = new TurnoService(turnoRepo, usuarioService, servicioService,
-                sucursalService, reseniaService, eventos);
+                sucursalService, reseniaService, eventos, diasLaborablesService,
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class));
 
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario empleado = usuario(2, "empleado@example.com");
@@ -75,6 +80,7 @@ class NotificacionesPorEventosTest {
 
         Servicio servicio = mock(Servicio.class);
         Sucursal sucursal = mock(Sucursal.class);
+        when(servicio.getId()).thenReturn(3);
         when(servicio.getSucursal()).thenReturn(sucursal);
         when(servicio.getDuracion()).thenReturn(30);
         when(sucursal.abreElDia(any())).thenReturn(true);
@@ -84,6 +90,8 @@ class NotificacionesPorEventosTest {
         when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
         when(servicioService.listarServicioPorId(3)).thenReturn(servicio);
         when(sucursalService.enSucursal("empleado@example.com", sucursal)).thenReturn(true);
+        when(servicioService.empleadoHabilitadoParaServicio(3, 2)).thenReturn(true);
+        when(diasLaborablesService.trabajaElDia(any(), eq(2), any())).thenReturn(true);
         when(turnoRepo.findDisponibilidadPorEmpleado(eq(empleado), any(), any(), anyCollection()))
                 .thenReturn(List.of());
 
@@ -103,7 +111,9 @@ class NotificacionesPorEventosTest {
         TurnoRepository turnoRepo = mock(TurnoRepository.class);
         TurnoService service = new TurnoService(turnoRepo, mock(UsuarioService.class),
                 mock(ServicioService.class), mock(SucursalService.class),
-                mock(ReseniaService.class), eventos);
+                mock(ReseniaService.class), eventos,
+                mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class), mock(com.gg.turnlook.auth.BloqueoUsuario.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class));
         Turno turno = turno(1, 2);
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO)))
@@ -135,7 +145,7 @@ class NotificacionesPorEventosTest {
         solicitud.setEstado(EstadoSolicitud.PENDIENTE);
         when(repo.findById(9)).thenReturn(Optional.of(solicitud));
         when(rolService.listarPorRol(ERol.EMPLEADOR)).thenReturn(new Rol());
-        doThrow(new RuntimeException("base caída"))
+        doThrow(new RuntimeException("base ca├¡da"))
                 .when(notificacionService)
                 .registrar(anyString(), any(), anyString(), anyString(), any(), any(), any());
 
@@ -193,7 +203,7 @@ class NotificacionesPorEventosTest {
                 mensajeRepo, acceso, new ChatMapper(), eventos);
 
         MensajeCrearDTO dto = new MensajeCrearDTO();
-        dto.setContenido("Hola, ¿sigue disponible el turno?");
+        dto.setContenido("Hola, ┬┐sigue disponible el turno?");
         dto.setClienteMensajeId(clienteMensajeId);
         service.enviar(31, dto, "autor@example.com");
 
@@ -210,7 +220,7 @@ class NotificacionesPorEventosTest {
         ChatAccesoService acceso = mock(ChatAccesoService.class);
         when(acceso.buscarConversacion(31)).thenReturn(conversacion);
         when(acceso.participante(31, "autor@example.com")).thenReturn(participante(1, "autor@example.com"));
-        when(acceso.participantes(31)).thenThrow(new RuntimeException("consulta caída"));
+        when(acceso.participantes(31)).thenThrow(new RuntimeException("consulta ca├¡da"));
 
         UUID clienteMensajeId = UUID.randomUUID();
         MensajeRepository mensajeRepo = mock(MensajeRepository.class);

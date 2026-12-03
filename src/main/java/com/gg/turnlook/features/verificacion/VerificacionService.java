@@ -14,6 +14,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Verificación genérica por destinatario, independiente del usuario: emite un
+ * código por email o WhatsApp y lo valida contra el último registro vigente del
+ * par canal/destinatario. La activación del email de una cuenta usa
+ * {@link VerificacionEmailService}, que sí vincula el código al usuario.
+ */
 @Service
 @RequiredArgsConstructor
 public class VerificacionService
@@ -26,6 +32,14 @@ public class VerificacionService
     private final List<CanalEnvioService> canales;
 
 
+    /**
+     * Genera un código de seis dígitos, guarda su hash y lo envía por el canal
+     * indicado. Respeta un minuto de espera entre solicitudes al destinatario.
+     *
+     * @param request canal, destinatario y datos de la solicitud
+     * @throws ResponseStatusException con 429 si se solicita antes del minuto
+     * @throws IllegalArgumentException si el canal o el destinatario no son válidos
+     */
     public void solicitarCodigo(SolicitarCodigoRequest request){
 
         validarDestinatario(request.canal(), request.destinatario());
@@ -69,6 +83,14 @@ public class VerificacionService
 
     }
 
+    /**
+     * Comprueba el código contra el registro más reciente del destinatario:
+     * rechaza códigos usados, vencidos o con cinco intentos fallidos y
+     * contabiliza los intentos incorrectos.
+     *
+     * @param request canal, destinatario y código a validar
+     * @throws IllegalArgumentException si el código o sus datos no son válidos
+     */
     public void verificarCodigo(VerificarCodigoRequest request) {
         validarDestinatario(request.canal(), request.destinatario());
 
@@ -104,15 +126,22 @@ public class VerificacionService
 
         verificacion.setFechaUso(Instant.now());
         repository.save(verificacion);
-
-        // Aquí actualizar el usuario para marcar su email o teléfono como verificado.
     }
 
 
+    /** @return un código de seis dígitos, con ceros a la izquierda. */
     private String generarCodigo() {
         return String.format(
                 Locale.ROOT, "%06d", random.nextInt(1_000_000));
     }
+    /**
+     * Valida el canal y el formato del destinatario: email para EMAIL y número
+     * E.164 (con "+") para WHATSAPP.
+     *
+     * @param canal canal elegido
+     * @param destinatario valor a enviar
+     * @throws IllegalArgumentException si falta algún dato o el formato no coincide
+     */
     private void validarDestinatario(
             CanalVerificacion canal,
             String destinatario) {
@@ -144,6 +173,11 @@ public class VerificacionService
         }
     }
 
+    /**
+     * @param canal canal solicitado
+     * @return el bean que implementa el envío por ese canal
+     * @throws IllegalArgumentException si no hay proveedor para el canal
+     */
     private CanalEnvioService obtenerCanal(CanalVerificacion canal) {
         return canales.stream()
                 .filter(servicio -> servicio.getCanal() == canal)

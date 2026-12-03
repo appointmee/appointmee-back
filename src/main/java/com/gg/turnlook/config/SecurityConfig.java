@@ -26,6 +26,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 
 
+/**
+ * Configuración central de seguridad HTTP y autenticación.
+ * Define la cadena de filtros stateless con JWT, las reglas de autorización por ruta,
+ * la configuración CORS y los beans de autenticación y codificación de contraseñas.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -36,7 +41,13 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
     private final JwtAccessDeniedHandler accessDeniedHandler;
 
-
+    /**
+     * Inyecta los componentes necesarios para la autenticación JWT y el manejo de errores de seguridad.
+     *
+     * @param jwtFilter filtro que valida tokens de acceso en cada solicitud
+     * @param authenticationEntryPoint manejador para solicitudes no autenticadas
+     * @param accessDeniedHandler manejador para accesos denegados por falta de permisos
+     */
     public SecurityConfig(JwtFilter jwtFilter, JwtAuthenticationEntryPoint authenticationEntryPoint, JwtAccessDeniedHandler accessDeniedHandler) {
         this.jwtFilter = jwtFilter;
         this.authenticationEntryPoint = authenticationEntryPoint;
@@ -44,6 +55,15 @@ public class SecurityConfig {
     }
 
 
+    /**
+     * Construye la cadena de filtros de seguridad.
+     * La API opera sin estado de sesión, deshabilita CSRF para peticiones autenticadas por token,
+     * permite rutas públicas de frontend/autenticación/observabilidad/webhook, expone lecturas GET
+     * necesarias para explorar sucursales sin login y exige autenticación para el resto.
+     *
+     * @param httpSecurity objeto de configuración HTTP de Spring Security
+     * @return cadena de filtros configurada
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) {
 
@@ -86,29 +106,30 @@ public class SecurityConfig {
                                 "/usuarios/crear",
                                 "/observabilidad/404",
 
-                                // El handshake HTTP es público: la autenticación
-                                // del chat se hace en el frame STOMP CONNECT.
+                                // El handshake HTTP es público; la autenticación del chat se valida en el frame STOMP CONNECT.
                                 "/ws",
                                 "/ws/**",
 
-                                "/pagos/webhook",  // prueba rapida fast flash
+                                "/pagos/webhook",
 
-                                // para swagger
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html")
                         .permitAll()
-                        // Lecturas públicas que necesita el detalle de sucursal para
-                        // que un visitante pueda iniciar la reserva sin login.
+                        // Lecturas públicas necesarias para que un visitante consulte sucursales y disponibilidad antes de iniciar sesión.
                         .requestMatchers(HttpMethod.GET,
                                 "/sucursales/listar",
                                 "/sucursales/listar/filtrar",
+                                "/sucursales/listar/paginado",
+                                "/sucursales/recomendaciones",
                                 "/sucursales/categorias",
                                 "/sucursales/*",
                                 "/sucursales/*/elegir-empleado",
                                 "/sucursales/*/resenias",
+                                "/sucursales/*/resenias/paginado",
                                 "/servicios/listar/sucursal/*",
                                 "/servicios/*",
+                                "/servicios/*/empleados-habilitados",
                                 "/turnos/disponibilidad/empleado/*/servicio/*")
                         .permitAll()
                         .anyRequest().authenticated())
@@ -122,6 +143,14 @@ public class SecurityConfig {
     }
 
 
+    /**
+     * Define la política CORS de la aplicación.
+     * La configuración general permite orígenes conocidos de desarrollo y despliegue con credenciales.
+     * El endpoint de observabilidad 404 usa una política separada, anónima y sin credenciales,
+     * porque recibe reportes desde frontends donde el origen puede variar por entorno.
+     *
+     * @return fuente de configuración CORS registrada por patrón de ruta
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
@@ -144,8 +173,6 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
 
-        // El reporte 404 es anónimo y no usa cookies ni token. Se acepta desde
-        // el dominio de frontend configurado, incluso si cambia entre entornos.
         CorsConfiguration observabilidad = new CorsConfiguration();
         observabilidad.setAllowedOriginPatterns(List.of("*"));
         observabilidad.setAllowedMethods(List.of("POST", "OPTIONS"));
@@ -157,6 +184,14 @@ public class SecurityConfig {
     }
 
 
+    /**
+     * Crea el proveedor de autenticación DAO usado por Spring Security.
+     * Resuelve usuarios mediante {@link CustomUserDetailsService} y valida contraseñas con el encoder configurado.
+     *
+     * @param userDetailsService servicio que carga detalles del usuario por email
+     * @param passwordEncoder codificador usado para comparar contraseñas
+     * @return proveedor de autenticación configurado
+     */
     @Bean
     public DaoAuthenticationProvider authenticationProvider(
             CustomUserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
@@ -168,7 +203,13 @@ public class SecurityConfig {
         return authProvider;
     }
 
-
+    /**
+     * Expone el {@link AuthenticationManager} construido por Spring a partir de la configuración de autenticación.
+     *
+     * @param configur configuración de autenticación de Spring Security
+     * @return administrador de autenticación de la aplicación
+     * @throws Exception si Spring no puede construir el administrador
+     */
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration configur)
             throws Exception {
@@ -176,7 +217,11 @@ public class SecurityConfig {
         return configur.getAuthenticationManager();
     }
 
-
+    /**
+     * Provee el codificador de contraseñas basado en BCrypt.
+     *
+     * @return instancia de {@link BCryptPasswordEncoder}
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

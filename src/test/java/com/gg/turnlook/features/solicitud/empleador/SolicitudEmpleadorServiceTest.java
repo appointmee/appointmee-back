@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
+import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.solicitud.EstadoSolicitud;
 import com.gg.turnlook.features.solicitud.empleador.dto.PaginaSolicitudesEmpleadorDTO;
 import com.gg.turnlook.features.solicitud.empleador.dto.SolicitudEmpleadorCrearDTO;
@@ -59,7 +60,10 @@ class SolicitudEmpleadorServiceTest {
         repo = mock(SolicitudEmpleadorRepository.class);
         usuarioService = mock(UsuarioService.class);
         rolService = mock(RolService.class);
-        service = new SolicitudEmpleadorService(repo, usuarioService, rolService);
+        NotificacionEventosService notificacionEventosService =
+                mock(NotificacionEventosService.class);
+        service = new SolicitudEmpleadorService(
+                repo, usuarioService, rolService, notificacionEventosService);
         validator = Validation.buildDefaultValidatorFactory().getValidator();
         usuario = new Usuario("Ana", "Gomez", EMAIL, "hash");
         usuario.setId(11);
@@ -222,16 +226,16 @@ class SolicitudEmpleadorServiceTest {
                 .thenReturn(new PageImpl<>(
                         List.of(mini(5, EstadoSolicitud.APROBADA),
                                 mini(4, EstadoSolicitud.APROBADA)),
-                        PageRequest.of(1, 2), 5));
+                        PageRequest.of(1, 10), 12));
 
         PaginaSolicitudesEmpleadorDTO pagina =
                 service.listarSolicitudesAdministrativas("aprobada", "1", "2");
 
         assertEquals(2, pagina.getContent().size());
-        assertEquals(5, pagina.getTotalElements());
-        assertEquals(3, pagina.getTotalPages());
+        assertEquals(12, pagina.getTotalElements());
+        assertEquals(2, pagina.getTotalPages());
         assertEquals(1, pagina.getNumber());
-        assertEquals(2, pagina.getSize());
+        assertEquals(10, pagina.getSize());
         assertTrue(pagina.getContent().stream()
                 .allMatch(d -> d.getEstado() == EstadoSolicitud.APROBADA));
 
@@ -240,7 +244,7 @@ class SolicitudEmpleadorServiceTest {
         ArgumentCaptor<Pageable> paginaCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(repo).findMiniAdmin(estadoCaptor.capture(), paginaCaptor.capture());
         assertEquals(EstadoSolicitud.APROBADA, estadoCaptor.getValue());
-        assertEquals(PageRequest.of(1, 2), paginaCaptor.getValue());
+        assertEquals(PageRequest.of(1, 10), paginaCaptor.getValue());
     }
 
     @Test

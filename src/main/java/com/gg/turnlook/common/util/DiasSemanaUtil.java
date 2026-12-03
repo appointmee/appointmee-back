@@ -4,6 +4,7 @@ package com.gg.turnlook.common.util;
 import com.gg.turnlook.common.exception.BadRequestException;
 
 import java.time.DayOfWeek;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -11,9 +12,10 @@ import java.util.Map;
 import java.util.Set;
 
 
-// Utilidades para convertir los dias de la semana de una sucursal entre el enum
-// DayOfWeek (base de datos / entidad) y los Strings que viajan por la API.
-
+/**
+ * Utilidades de conversión y validación de días de semana para la API y persistencia.
+ * Centraliza alias aceptados, orden semanal y reglas distintas entre días de apertura y días laborables.
+ */
 public final class DiasSemanaUtil {
 
 
@@ -50,6 +52,17 @@ public final class DiasSemanaUtil {
             Map.entry("SUNDAY", DayOfWeek.SUNDAY),
             Map.entry("DOMINGO", DayOfWeek.SUNDAY)
     );
+
+
+    /// Abreviaturas usadas en los mensajes de error de asignaciones.
+    private static final Map<DayOfWeek, String> ABREVIATURAS = Map.of(
+            DayOfWeek.MONDAY, "LU",
+            DayOfWeek.TUESDAY, "MA",
+            DayOfWeek.WEDNESDAY, "MI",
+            DayOfWeek.THURSDAY, "JU",
+            DayOfWeek.FRIDAY, "VI",
+            DayOfWeek.SATURDAY, "SA",
+            DayOfWeek.SUNDAY, "DO");
 
 
     private DiasSemanaUtil() {
@@ -101,6 +114,35 @@ public final class DiasSemanaUtil {
     }
 
 
+    /// Convierte los dias laborables de un empleado. A diferencia de los dias de
+    /// apertura, el conjunto vacio es valido: un empleado nuevo no trabaja
+    /// ningun dia hasta que el empleador lo configure.
+    /// Los duplicados se descartan y los nombres se validan con las mismas
+    /// alias que los dias de apertura.
+
+    public static Set<DayOfWeek> aDiasLaborables(List<String> nombres) {
+
+        if (nombres == null) {
+            throw new BadRequestException("La lista de dias laborables es obligatoria");
+        }
+
+        Set<DayOfWeek> dias = new LinkedHashSet<>();
+
+        for (String nombre : nombres) {
+
+            DayOfWeek dia = aDia(nombre);
+
+            if (dia == null) {
+                throw new BadRequestException("El dia laborable '" + nombre + "' no es valido");
+            }
+
+            dias.add(dia);
+        }
+
+        return dias;
+    }
+
+
     /// Devuelve los dias de apertura ordenados de lunes a domingo.
     /// Si la sucursal todavia no tiene dias cargados se devuelven los 7 (abre todos los dias).
 
@@ -114,6 +156,35 @@ public final class DiasSemanaUtil {
                 .filter(dias::contains)
                 .map(DayOfWeek::name)
                 .toList();
+    }
+
+
+    /// Los dias laborables vacios se devuelven vacios: a diferencia de los
+    /// dias de apertura, "sin dias" no significa "todos los dias".
+
+    public static List<String> aNombresLaborables(Set<DayOfWeek> dias) {
+
+        if (dias == null || dias.isEmpty()) {
+            return List.of();
+        }
+
+        return ORDEN_SEMANA.stream()
+                .filter(dias::contains)
+                .map(DayOfWeek::name)
+                .toList();
+    }
+
+    /// Devuelve las abreviaturas (LU, MA, ...) en orden de lunes a domingo.
+    public static String aAbreviaturas(Collection<DayOfWeek> dias) {
+
+        if (dias == null || dias.isEmpty()) {
+            return "";
+        }
+
+        return ORDEN_SEMANA.stream()
+                .filter(dias::contains)
+                .map(ABREVIATURAS::get)
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
 

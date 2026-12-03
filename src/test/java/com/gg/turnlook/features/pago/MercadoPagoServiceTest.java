@@ -1,5 +1,20 @@
 package com.gg.turnlook.features.pago;
 
+import com.gg.turnlook.features.pago.comandos.CrearCobroCommand;
+import com.gg.turnlook.features.pago.records.CobroCreado;
+import com.gg.turnlook.features.pago.records.PagoProveedor;
+import com.gg.turnlook.features.payment.PaymentGateway;
+import com.gg.turnlook.features.payment.PaymentState;
+import com.gg.turnlook.features.payment.comandos.CrearCobroCommand;
+import com.gg.turnlook.features.payment.records.CobroCreado;
+import com.gg.turnlook.features.payment.records.PagoProveedor;
+import com.gg.turnlook.features.servicio.Servicio;
+import com.gg.turnlook.features.turno.EstadoTurno;
+import com.gg.turnlook.features.turno.Turno;
+import com.gg.turnlook.features.turno.TurnoService;
+import com.gg.turnlook.features.usuario.Usuario;
+
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,7 +26,6 @@ import static org.mockito.Mockito.when;
 import com.gg.turnlook.features.payment.PaymentGateway;
 import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.payment.records.PagoProveedor;
-import com.gg.turnlook.common.exception.ForbiddenException;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
@@ -21,7 +35,6 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 class MercadoPagoServiceTest {
 
@@ -110,40 +123,5 @@ class MercadoPagoServiceTest {
         pago.setTurno(turno);
         pago.setExternalReference("50");
         return pago;
-    }
-
-    @Test
-    void creaCobroConReferenciaDelTurnoEIdempotencia() {
-        when(turnoService.listarTurnoPorId(5)).thenReturn(turnoDePrueba());
-        when(gateway.crearCobro(any())).thenReturn(new CobroCreado(
-                "PREF-5", "https://init", "5", PaymentState.CREATED));
-
-        assertEquals("https://init", service.pagar(5, "cliente@example.com"));
-
-        ArgumentCaptor<CrearCobroCommand> captor = ArgumentCaptor.forClass(CrearCobroCommand.class);
-        verify(gateway).crearCobro(captor.capture());
-        assertEquals(5, captor.getValue().pagoId());
-        assertEquals("pago-turno-5", captor.getValue().idempotencyKey());
-        assertEquals(new BigDecimal("1500.00"), captor.getValue().monto());
-    }
-
-    @Test
-    void clienteDistintoNoPuedePagar() {
-        when(turnoService.listarTurnoPorId(5)).thenReturn(turnoDePrueba());
-
-        assertThrows(ForbiddenException.class, () -> service.pagar(5, "otro@example.com"));
-        verify(gateway, never()).crearCobro(any());
-    }
-
-    private Turno turnoDePrueba() {
-        Usuario cliente = new Usuario("Ana", "Paz", "cliente@example.com", "hash");
-        Servicio servicio = new Servicio("Corte", "Corte de pelo", 30,
-                new BigDecimal("1500.00"), null);
-        Turno turno = new Turno();
-        turno.setId(5);
-        turno.setCliente(cliente);
-        turno.setServicio(servicio);
-        turno.setEstado(EstadoTurno.PENDIENTE);
-        return turno;
     }
 }

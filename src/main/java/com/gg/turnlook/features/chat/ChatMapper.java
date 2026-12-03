@@ -14,6 +14,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChatMapper {
 
+    /**
+     * Compone el detalle de la conversación, resolviendo el rol de cada participante
+     * a partir del turno y dejando en nulo los datos de turno si no los hay.
+     *
+     * @param conversacion conversación a mapear
+     * @param participantes participantes habilitados de la conversación
+     * @return detalle listo para la respuesta
+     */
     public ConversacionDetalleDTO aDetalle(Conversacion conversacion,
                                            List<ConversacionParticipante> participantes) {
         List<ParticipanteResponseDTO> participantesDTO = participantes.stream()
@@ -40,10 +48,23 @@ public class ChatMapper {
                 participantesDTO);
     }
 
+    /**
+     * Compone el nombre visible de un usuario y recorta espacios sobrantes.
+     *
+     * @param usuario usuario a mostrar
+     * @return nombre y apellido en una sola cadena
+     */
     public String nombreCompleto(Usuario usuario) {
         return (usuario.getNombre() + " " + usuario.getApellido()).trim();
     }
 
+    /**
+     * Expone el mensaje con el autor, su estado de entrega y el UUID de idempotencia,
+     * sin incluir datos de la conversación completa.
+     *
+     * @param mensaje mensaje persistido
+     * @return representación pública del mensaje
+     */
     public MensajeResponseDTO aMensaje(Mensaje mensaje) {
         Usuario autor = mensaje.getAutor();
         return new MensajeResponseDTO(
@@ -57,7 +78,15 @@ public class ChatMapper {
                 mensaje.getClienteMensajeId());
     }
 
-    /** El que solicitó el turno es CLIENTE; quien lo desarrolla es EMPLEADO. */
+    /**
+     * Deriva el rol del participante desde el turno, sin persistirlo.
+     * Si la conversación no tiene turno, o el usuario no es quien lo solicitó,
+     * se reporta EMPLEADO: es el valor por defecto para conversaciones independientes.
+     *
+     * @param conversacion conversación a la que pertenece el usuario
+     * @param usuarioId id del participante
+     * @return {@code CLIENTE} para el solicitante del turno, {@code EMPLEADO} para los demás
+     */
     public String rolDe(Conversacion conversacion, Integer usuarioId) {
         Turno turno = conversacion.getTurno();
         boolean esSolicitante = turno != null && turno.getCliente() != null

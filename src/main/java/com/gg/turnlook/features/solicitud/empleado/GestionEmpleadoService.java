@@ -10,26 +10,40 @@ import org.springframework.stereotype.Service;
 
 
 
-/// ESTA CLASE
-///  es para q no haya dependencia circular entre servicioService y solicitudEmpleadoService
-
+/**
+ * Crea invitaciones de empleado sin que {@code SucursalService} dependa directamente
+ * de {@code SolicitudEmpleadoService} (y evita la dependencia circular inversa).
+ * Solo necesita el repositorio, por lo que no orquesta otros servicios.
+ */
 @Service
 public class GestionEmpleadoService {
 
 
+    /** Repositorio de invitaciones, único colaborador de esta clase. */
     private final SolicitudEmpleadoRepository solicitudEmpleadoRepo;
 
 
 
+    /**
+     * Inicializa el servicio con el repositorio de solicitudes.
+     *
+     * @param solicitudRepo repositorio de invitaciones
+     */
     public GestionEmpleadoService(SolicitudEmpleadoRepository solicitudRepo) {
         this.solicitudEmpleadoRepo = solicitudRepo;
     }
 
 
 
-    /// METODO
-
-
+    /**
+     * Envía una invitación de la sucursal al usuario, si no hay una pendiente.
+     * La aprobación o el rechazo posteriores permiten enviar otra invitación.
+     *
+     * @param empleado usuario invitado
+     * @param sucursal sucursal que invita
+     * @throws ConflictException si ya existe una solicitud pendiente para esa
+     *         combinación de empleado y sucursal
+     */
     public void enviarSolicitud(Usuario empleado, Sucursal sucursal){
 
         if (solicitudEmpleadoRepo.existsByEmpleadoIdAndSucursalIdAndEstado(

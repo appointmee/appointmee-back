@@ -15,7 +15,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class TurnoDisponibilidadDTO {
 
+    /** Inicio del turno existente. */
     private LocalDateTime fechaHora;
+    /** Duración en minutos del servicio, necesaria para calcular el fin del intervalo ocupado. */
     private Integer duracionServicio;
 
 }

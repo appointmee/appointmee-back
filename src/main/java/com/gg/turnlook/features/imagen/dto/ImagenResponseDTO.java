@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 
 
+/** Identificación y URL de una imagen asociada a una sucursal. */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

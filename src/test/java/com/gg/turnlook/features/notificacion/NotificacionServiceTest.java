@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.common.exception.UnauthorizedException;
@@ -25,21 +26,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.data.domain.Pageable;
 
 class NotificacionServiceTest {
 
     private final NotificacionRepository notificacionRepository = mock(NotificacionRepository.class);
     private final UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
-    private final SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+    private final RealtimeOutboxRepository outboxRepository = mock(RealtimeOutboxRepository.class);
 
     private NotificacionService service;
 
     @BeforeEach
     void setUp() {
         service = new NotificacionService(notificacionRepository, usuarioRepository,
-                messagingTemplate);
+                outboxRepository, new ObjectMapper());
     }
 
     @Test
@@ -223,7 +223,7 @@ class NotificacionServiceTest {
 
         var dto = service.registrar(ana, TipoNotificacion.SISTEMA, "Aviso", "Novedad");
 
-        verify(messagingTemplate).convertAndSend("/topic/notificaciones/ana@example.com", dto);
+        verify(outboxRepository).save(any(RealtimeOutboxEvent.class));
     }
 
     @Test
@@ -304,6 +304,29 @@ class NotificacionServiceTest {
                 () -> service.registrar("ana@example.com", TipoNotificacion.SISTEMA,
                         "Título", "Mensaje"));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
+    }
+
+    @Test
+    void marcarLeidasDeConversacionActualizaSoloLosAvisosDeMensaje() {
+        when(notificacionRepository.marcarLeidasDeConversacion("ana@example.com",
+                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31))
+                .thenReturn(2);
+        when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(1L);
+
+        ContadorNoLeidasDTO resultado = service.marcarLeidasDeConversacion(
+                " ANA@Example.com ", 31);
+
+        assertEquals(1, resultado.getNoLeidas());
+        verify(notificacionRepository).marcarLeidasDeConversacion("ana@example.com",
+                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31);
+    }
+
+    @Test
+    void marcarLeidasDeConversacionRechazaUnIdInvalido() {
+        assertThrows(BadRequestException.class,
+                () -> service.marcarLeidasDeConversacion("ana@example.com", null));
+        verify(notificacionRepository, never()).marcarLeidasDeConversacion(
+                anyString(), any(), any(), any());
     }
 
     private Notificacion notificacion(Integer id, String titulo) {
