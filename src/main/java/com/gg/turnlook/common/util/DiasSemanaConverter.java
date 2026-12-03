@@ -39,7 +39,7 @@ public class DiasSemanaConverter implements AttributeConverter<Set<DayOfWeek>, S
 
         if (columna == null || columna.isBlank()) return new LinkedHashSet<>();
 
-        // si alguien edito la fila a mano en la base y dejo un dia raro, se ignora
+        // Se ignoran nombres inválidos para evitar fallar ante datos manuales inconsistentes.
         return Arrays.stream(columna.split(SEPARADOR))
                 .map(String::trim)
                 .map(DiasSemanaUtil::aDia)

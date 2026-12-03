@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FinancialOperationService {
 
+    /** Valor semilla cuando el ledger está vacío, sucedáneo del primer hash de la cadena. */
     private static final String GENESIS_HASH = "GENESIS";
 
     private final FinancialOperationRepository repository;
@@ -28,7 +29,20 @@ public class FinancialOperationService {
         this.repository = repository;
     }
 
-    /** Registra un asiento sin cambiar el estado del pago (por ejemplo, adeudo registrado). */
+    /**
+     * Registra un asiento sin cambiar el estado del pago (por ejemplo, adeudo registrado).
+     *
+     * <p>Encadena el nuevo registro con el último asiento global para que cualquier
+     * modificación posterior rompa la verificación de la cadena.</p>
+     *
+     * @param pago cobro al que pertenece el movimiento
+     * @param tipo clase contable del movimiento
+     * @param desde estado anterior codificado, puede ser {@code null}
+     * @param hasta estado resultante codificado, puede ser {@code null}
+     * @param providerReference referencia externa vinculada, puede ser {@code null}
+     * @param actor usuario o sistema responsable
+     * @return asiento persistido con su hash
+     */
     @Transactional
     public FinancialOperation registrar(Pago pago, FinancialOperationType tipo, String desde,
                                         String hasta, String providerReference, String actor) {
@@ -50,7 +64,20 @@ public class FinancialOperationService {
         return repository.save(operacion);
     }
 
-    /** Cambia el estado del pago y deja constancia obligatoria en el ledger. */
+    /**
+     * Cambia el estado del pago y deja constancia obligatoria en el ledger.
+     *
+     * <p>Es el único punto válido para mutar {@code paymentState} y {@code settlementState}.
+     * La fecha de captura se fija aquí la primera vez que el pago pasa a CAPTURED.</p>
+     *
+     * @param pago pago a transicionar
+     * @param paymentState nuevo estado del dinero en el proveedor
+     * @param settlementState nuevo estado de la liquidación interna
+     * @param tipo tipo de asiento que justifica la transición
+     * @param providerReference referencia externa vinculada, puede ser {@code null}
+     * @param actor usuario o sistema responsable
+     * @return asiento que documenta el antes y el después
+     */
     @Transactional
     public FinancialOperation cambiarEstado(Pago pago, PaymentState paymentState,
                                              SettlementState settlementState,

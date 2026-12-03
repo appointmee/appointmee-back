@@ -29,7 +29,11 @@ public class NotificacionEventosService {
 
     private final NotificacionService notificacionService;
 
-    /** Reserva nueva: avisa a cliente, profesional asignado y empleador de la sucursal. */
+    /**
+     * Reserva nueva: avisa a cliente, profesional asignado y empleador de la sucursal.
+     *
+     * @param turno turno recién reservado, con cliente, empleado y servicio ya cargados
+     */
     public void turnoReservado(Turno turno) {
         ejecutar("turno reservado", () -> {
             Integer turnoId = turno.getId();
@@ -51,7 +55,11 @@ public class NotificacionEventosService {
         });
     }
 
-    /** Cancelación de turno: avisa a las partes del turno. */
+    /**
+     * Cancelación de turno: avisa a las partes del turno.
+     *
+     * @param turno turno cancelado
+     */
     public void turnoCancelado(Turno turno) {
         ejecutar("turno cancelado", () -> {
             Integer turnoId = turno.getId();
@@ -70,7 +78,11 @@ public class NotificacionEventosService {
         });
     }
 
-    /** Turno finalizado: el cliente puede reseñar y el profesional ve el cierre del turno. */
+    /**
+     * Turno finalizado: el cliente puede reseñar y el profesional ve el cierre del turno.
+     *
+     * @param turno turno que pasó a estado REALIZADO
+     */
     public void turnoFinalizado(Turno turno) {
         ejecutar("turno finalizado", () -> {
             Integer turnoId = turno.getId();
@@ -93,6 +105,8 @@ public class NotificacionEventosService {
      * Pago aprobado: sólo al cliente que pagó, dueño de la operación de cobro.
      * El proveedor se resuelve dentro del bloque seguro para que una falla al cargar
      * los datos de la notificación no afecte al webhook que la disparó.
+     *
+     * @param proveedor carga diferida del turno aprobado, dentro del bloque que aísla fallos
      */
     public void pagoAprobado(Supplier<Turno> proveedor) {
         ejecutar("pago aprobado", () -> {
@@ -104,7 +118,11 @@ public class NotificacionEventosService {
         });
     }
 
-    /** Pago rechazado: sólo al cliente, para que pueda reintentar. */
+    /**
+     * Pago rechazado: sólo al cliente, para que pueda reintentar.
+     *
+     * @param proveedor carga diferida del turno rechazado
+     */
     public void pagoRechazado(Supplier<Turno> proveedor) {
         ejecutar("pago rechazado", () -> {
             Turno turno = proveedor.get();
@@ -115,7 +133,11 @@ public class NotificacionEventosService {
         });
     }
 
-    /** Reseña publicada: al profesional que desarrolló el turno. */
+    /**
+     * Reseña publicada: al profesional que desarrolló el turno.
+     *
+     * @param turno turno reseñado
+     */
     public void reseniaPublicada(Turno turno) {
         ejecutar("reseña publicada", () ->
                 avisar(turno.getEmpleado(), TipoNotificacion.SISTEMA,
@@ -125,7 +147,12 @@ public class NotificacionEventosService {
                         new HashSet<>()));
     }
 
-    /** Solicitud de empleador resuelta: al usuario que la envió. */
+    /**
+     * Solicitud de empleador resuelta: al usuario que la envió.
+     *
+     * @param solicitud solicitud aprobada o rechazada
+     * @param aprobada {@code true} si la solicitud fue aceptada; define texto y tipo de aviso
+     */
     public void solicitudResuelta(SolicitudEmpleador solicitud, boolean aprobada) {
         ejecutar("solicitud resuelta", () ->
                 avisar(solicitud.getUsuario(), TipoNotificacion.SOLICITUD,
@@ -141,6 +168,9 @@ public class NotificacionEventosService {
      * Mensaje nuevo: a todos los participantes salvo el autor, sin incluir el contenido.
      * Los destinatarios se resuelven dentro del bloque seguro: si falla la consulta de
      * participantes, el mensaje ya enviado no se ve afectado.
+     *
+     * @param conversacionId conversación donde se envió el mensaje; se usa como destino de la notificación
+     * @param proveedor carga diferida de los participantes distintos del autor
      */
     public void mensajeNuevo(Integer conversacionId, Supplier<List<Usuario>> proveedor) {
         ejecutar("mensaje nuevo", () -> {
@@ -153,6 +183,20 @@ public class NotificacionEventosService {
         });
     }
 
+    /**
+     * Genera una notificación para un destinatario y absorbe errores de registro.
+     * El conjunto de emails evita avisos duplicados cuando una misma persona aparece
+     * en varios roles del evento (por ejemplo, cliente y empleador).
+     *
+     * @param destinatario usuario a avisar; se ignora si no tiene email
+     * @param tipo categoría de la notificación
+     * @param titulo texto breve del aviso
+     * @param mensaje texto descriptivo del aviso
+     * @param destinoTipo entidad a abrir desde la notificación
+     * @param destinoId id de esa entidad
+     * @param sucursalId sucursal para construir la ruta, si aplica
+     * @param avisados emails ya notificados en este evento
+     */
     private void avisar(Usuario destinatario, TipoNotificacion tipo, String titulo,
                         String mensaje, TipoDestinoNotificacion destinoTipo, Integer destinoId,
                         Integer sucursalId, Set<String> avisados) {
@@ -160,6 +204,7 @@ public class NotificacionEventosService {
             return;
         }
         String email = destinatario.getEmail().trim().toLowerCase(Locale.ROOT);
+        // Normalizar antes de comparar evita dos avisos al mismo email con distinta capitalización.
         if (email.isEmpty() || !avisados.add(email)) {
             return;
         }
@@ -173,7 +218,13 @@ public class NotificacionEventosService {
         }
     }
 
-    /** Aísla fallos al extraer datos del evento (relaciones ausentes, etc.). */
+    /**
+     * Aísla fallos al extraer datos del evento (relaciones ausentes, proveedores diferidos, etc.).
+     * Ninguna excepción se propaga: la operación de negocio que disparó el aviso ya se completó.
+     *
+     * @param evento nombre del evento, usado sólo en el log
+     * @param accion generación de notificaciones a ejecutar de forma segura
+     */
     private void ejecutar(String evento, Runnable accion) {
         try {
             accion.run();
@@ -183,6 +234,13 @@ public class NotificacionEventosService {
         }
     }
 
+    /**
+     * Resuelve la sucursal del servicio del turno sin lanzar excepciones: es un dato
+     * opcional usado para construir rutas de navegación.
+     *
+     * @param turno turno del evento
+     * @return id de la sucursal, o {@code null} si falta alguna relación
+     */
     private Integer sucursalId(Turno turno) {
         if (turno == null || turno.getServicio() == null
                 || turno.getServicio().getSucursal() == null) {
@@ -191,6 +249,13 @@ public class NotificacionEventosService {
         return turno.getServicio().getSucursal().getId();
     }
 
+    /**
+     * Resuelve al empleador de la sucursal del turno para avisarle como responsable
+     * del negocio; devuelve nulo si la relación no está cargada.
+     *
+     * @param turno turno del evento
+     * @return empleador de la sucursal, o {@code null} si no se puede resolver
+     */
     private Usuario empleador(Turno turno) {
         if (turno == null || turno.getServicio() == null
                 || turno.getServicio().getSucursal() == null) {

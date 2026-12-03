@@ -27,6 +27,16 @@ public class NotificacionController {
 
     private final NotificacionService notificacionService;
 
+    /**
+     * Lista las notificaciones propias con filtros opcionales por tipo y por estado.
+     *
+     * @param email usuario autenticado, extraído del JWT
+     * @param tipo categoría a filtrar; ausente significa sin filtro
+     * @param leida estado de lectura a filtrar; ausente significa sin filtro
+     * @param pagina número de página, por defecto la primera
+     * @param tamano tamaño de página, topado por el servicio
+     * @return página de notificaciones con el contador de no leídas
+     */
     @GetMapping
     public ResponseEntity<PaginaNotificacionesDTO> listar(
             @AuthenticationPrincipal String email,
@@ -38,6 +48,12 @@ public class NotificacionController {
         return ResponseEntity.ok(notificacionService.listar(email, tipo, leida, pagina, tamano));
     }
 
+    /**
+     * Devuelve el contador actualizado de notificaciones propias sin leer.
+     *
+     * @param email usuario autenticado, extraído del JWT
+     * @return cantidad de no leídas del usuario
+     */
     @GetMapping("/no-leidas")
     public ResponseEntity<ContadorNoLeidasDTO> contarNoLeidas(
             @AuthenticationPrincipal String email) {
@@ -45,7 +61,13 @@ public class NotificacionController {
         return ResponseEntity.ok(notificacionService.contarNoLeidas(email));
     }
 
-    /** Marca una notificación propia como leída y devuelve el contador actualizado. */
+    /**
+     * Marca una notificación propia como leída y devuelve el contador actualizado.
+     *
+     * @param id identificador de la notificación
+     * @param email usuario autenticado, extraído del JWT
+     * @return contador de no leídas del usuario
+     */
     @PatchMapping("/{id}/leido")
     public ResponseEntity<ContadorNoLeidasDTO> marcarLeida(
             @PathVariable("id") Integer id,
@@ -54,7 +76,31 @@ public class NotificacionController {
         return ResponseEntity.ok(notificacionService.marcarLeida(email, id));
     }
 
-    /** Marca todas las notificaciones propias como leídas; admite el filtro de tipo. */
+    /**
+     * Marca como leídas las notificaciones de mensajes de una conversación y devuelve
+     * el contador actualizado. Permite sincronizar el centro de notificaciones cuando
+     * el cliente abre un hilo (US-CHAT-05).
+     *
+     * @param conversacionId conversación abierta
+     * @param email usuario autenticado, extraído del JWT
+     * @return contador de no leídas actualizado
+     */
+    @PatchMapping("/conversacion/{conversacionId}/leido")
+    public ResponseEntity<ContadorNoLeidasDTO> marcarLeidasDeConversacion(
+            @PathVariable("conversacionId") Integer conversacionId,
+            @AuthenticationPrincipal String email) {
+
+        return ResponseEntity.ok(
+                notificacionService.marcarLeidasDeConversacion(email, conversacionId));
+    }
+
+    /**
+     * Marca todas las notificaciones propias como leídas; admite el filtro de tipo.
+     *
+     * @param email usuario autenticado, extraído del JWT
+     * @param tipo categoría a marcar; ausente incluye todas
+     * @return contador de no leídas del usuario
+     */
     @PatchMapping("/leer-todas")
     public ResponseEntity<ContadorNoLeidasDTO> marcarTodasLeidas(
             @AuthenticationPrincipal String email,

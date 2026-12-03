@@ -19,10 +19,15 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PaginaSolicitudesEmpleadorDTO {
 
+    /** Solicitudes de la página solicitada. */
     private List<SolicitudEmpleadorMiniDTO> content;
+    /** Total de solicitudes que respetan el filtro. */
     private long totalElements;
+    /** Total de páginas calculado por Spring Data. */
     private int totalPages;
+    /** Índice de la página devuelta, empezando en cero. */
     private int number;
+    /** Tamaño efectivo de la página. */
     private int size;
 
 }

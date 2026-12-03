@@ -14,10 +14,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+/** Sube, elimina y valida imágenes en Cloudinary, con límite de 5 MB. */
 @Service
 public class ImagenCloudinaryService {
 
+    /** Prefijo obligatorio de todo public_id creado por la aplicación. */
     private static final String CARPETA_RAIZ = "appointmee/";
+    /** Tamaño máximo permitido para una subida (5 MB). */
     private static final long TAMANIO_MAXIMO = 5 * 1024 * 1024;
 
     private final Cloudinary cloudinary;
@@ -25,6 +28,12 @@ public class ImagenCloudinaryService {
     private final String apiKey;
     private final String apiSecret;
 
+    /**
+     * @param cloudinary cliente configurado con las credenciales de la cuenta
+     * @param cloudName nombre de la nube, usado al validar la URL devuelta
+     * @param apiKey clave de la API
+     * @param apiSecret secreto de la API
+     */
     public ImagenCloudinaryService(
             Cloudinary cloudinary,
             @Value("${cloudinary.cloud-name:}") String cloudName,
@@ -37,6 +46,17 @@ public class ImagenCloudinaryService {
         this.apiSecret = apiSecret;
     }
 
+    /**
+     * Valida el archivo, sanitiza su nombre y sube la imagen a la carpeta
+     * correspondiente al tipo. Comprueba la URL y el public_id devueltos y
+     * borra el recurso si la respuesta no es válida.
+     *
+     * @param archivo imagen a subir
+     * @param tipo destino dentro de la nube
+     * @return URL segura, public_id y nombre original del archivo
+     * @throws BadRequestException si falta configuración, el archivo no es una
+     *         imagen válida o Cloudinary devuelve datos inconsistentes
+     */
     public ImagenSubidaDTO subir(MultipartFile archivo, ImagenCloudinaryTipo tipo) {
         validarConfiguracion();
         validarArchivo(archivo);
@@ -58,8 +78,9 @@ public class ImagenCloudinaryService {
             Map<?, ?> resultado = cloudinary.uploader().upload(
                     contenido,
                     ObjectUtils.asMap(
-                            // folder mantiene compatibilidad con cuentas legacy; asset_folder
-                            // organiza cuentas dynamic y la opción conserva el prefijo del public_id.
+                            // El public_id incluye la ruta completa (appointmee/<tipo>/...), de modo
+                            // que el mismo identificador sirve para validar la URL y para borrar el
+                            // archivo; no se usa la opción folder porque no conserva ese prefijo.
                             "public_id", publicIdDeseado,
                             "resource_type", "image",
                             "allowed_formats", Arrays.asList("jpg", "jpeg", "png", "webp", "gif"),
@@ -93,6 +114,13 @@ public class ImagenCloudinaryService {
         }
     }
 
+    /**
+     * Borra el recurso de Cloudinary e invalida su caché. Acepta "not found"
+     * como éxito para que una limpieza repetida no falle.
+     *
+     * @param publicId identificador del recurso, o null para no hacer nada
+     * @throws BadRequestException si el id no pertenece a la aplicación o falla el borrado
+     */
     public void eliminar(String publicId) {
         if (publicId == null || publicId.isBlank()) {
             return;
@@ -119,12 +147,28 @@ public class ImagenCloudinaryService {
         }
     }
 
+    /**
+     * Comprueba que el public_id tenga el prefijo appointmee, una carpeta
+     * conocida, longitud admitida y sin barras duplicadas o finales.
+     *
+     * @param publicId identificador a comprobar
+     * @return true solo si es un recurso creado por AppointMee
+     */
     public boolean esImagenPropia(String publicId) {
         return publicId != null && publicId.length() <= 255
                 && publicId.matches("appointmee/(perfiles|sucursales|servicios|galerias)/[A-Za-z0-9_/-]+")
                 && !publicId.endsWith("/") && !publicId.contains("//");
     }
 
+    /**
+     * Verifica que la URL sea HTTPS de res.cloudinary.com, apunte a la nube
+     * configurada y termine en el public_id indicado con una extensión de
+     * imagen admitida. Admite transformaciones intermedias y versión.
+     *
+     * @param url URL devuelta por Cloudinary
+     * @param publicId identificador esperado
+     * @throws BadRequestException si la URL no corresponde al recurso
+     */
     public void validarReferencia(String url, String publicId) {
         if (url == null || !esImagenPropia(publicId)) {
             throw new BadRequestException("La referencia de Cloudinary es inválida");
@@ -149,6 +193,7 @@ public class ImagenCloudinaryService {
         }
     }
 
+    /** @throws BadRequestException si falta alguna credencial de Cloudinary. */
     private void validarConfiguracion() {
         if (cloudName == null || cloudName.isBlank()
                 || apiKey == null || apiKey.isBlank()
@@ -157,6 +202,13 @@ public class ImagenCloudinaryService {
         }
     }
 
+    /**
+     * Comprueba que el archivo no esté vacío, no supere 5 MB, tenga un tipo
+     * MIME de imagen admitido y que sus bytes coincidan con ese tipo.
+     *
+     * @param archivo archivo recibido
+     * @throws BadRequestException si alguno de los controles falla
+     */
     private void validarArchivo(MultipartFile archivo) {
         if (archivo == null || archivo.isEmpty()) {
             throw new BadRequestException("Debe seleccionar una imagen");
@@ -180,6 +232,12 @@ public class ImagenCloudinaryService {
         }
     }
 
+    /**
+     * Comprueba la firma binaria del archivo (magic bytes) para JPG, PNG, GIF
+     * y WEBP; el tipo MIME declarado por el cliente no basta por sí solo.
+     *
+     * @return true si la cabecera coincide con el contenido declarado
+     */
     private boolean coincideFormato(byte[] bytes, String contentType) {
         return switch (contentType) {
             case "image/jpeg" -> bytes.length >= 3

@@ -42,7 +42,7 @@ class ConsultaPublicaReservaTest {
     void permiteConsultarServiciosProfesionalesYDisponibilidadSinSesion() throws Exception {
         when(servicios.listarServiciosSucursal(7)).thenReturn(List.of());
         when(sucursales.verEmpleadosParaElegir(7)).thenReturn(List.of());
-        when(turnos.verDisponibilidad(9, 3)).thenReturn(List.of(
+        when(turnos.verDisponibilidad(eq(9), eq(3), any())).thenReturn(List.of(
                 new DisponibilidadDTO(LocalDate.of(2030, 12, 20), List.of(LocalTime.of(9, 0)))));
 
         for (String path : List.of("/servicios/listar/sucursal/7", "/sucursales/7/elegir-empleado",
@@ -51,7 +51,7 @@ class ConsultaPublicaReservaTest {
             var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode(), path + ": " + response.body());
         }
-        verify(turnos).verDisponibilidad(9, 3);
+        verify(turnos).verDisponibilidad(eq(9), eq(3), any());
     }
 
     @Test

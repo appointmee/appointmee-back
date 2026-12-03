@@ -3,6 +3,8 @@ package com.gg.turnlook.features.pago;
 import com.gg.turnlook.features.pago.dto.PagoResponseDTO;
 import com.gg.turnlook.features.pago.dto.PayoutRequestDTO;
 import com.gg.turnlook.features.pago.dto.RefundRequestDTO;
+import com.gg.turnlook.features.pago.dto.ReembolsoResponseDTO;
+import com.gg.turnlook.features.pago.dto.RefundRequestDTO;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,9 +45,17 @@ public class PagoController {
         return service.detalle(id, email);
     }
 
+    @GetMapping("/{id}/reembolsos")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Consultar el historial de reembolsos parciales y totales de un pago")
+    public List<ReembolsoResponseDTO> reembolsos(@PathVariable Integer id,
+                                                 @AuthenticationPrincipal String email) {
+        return service.listarReembolsos(id, email);
+    }
+
     @PostMapping("/{id}/payout")
     @PreAuthorize("hasAnyRole('EMPLEADOR','ADMINISTRADOR')")
-    @Operation(summary = "Liquidar un pago a la sucursal acreedora")
+    @Operation(summary = "Aprobar y ejecutar la liquidación pendiente")
     public PagoResponseDTO liquidar(@PathVariable Integer id,
                                     @AuthenticationPrincipal String email,
                                     @Valid @RequestBody PayoutRequestDTO request) {

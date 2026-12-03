@@ -8,6 +8,11 @@ import org.hibernate.validator.constraints.URL;
 
 import java.util.List;
 
+/**
+ * Cuerpo del alta de sucursal. Las anotaciones de validación rechazan los datos
+ * incompletos antes del servicio; la regla de horario (cierre posterior a
+ * apertura) se comprueba allí porque depende de dos campos.
+ */
 @Data
 public class SucursalCrearDTO {
 
@@ -42,6 +47,7 @@ public class SucursalCrearDTO {
     @JsonFormat(pattern = "HH:mm")
     private LocalTime horaCierre;
 
+    /** Nombres de día de {@code DiasSemanaUtil}; el alta no admite la lista vacía. */
     @NotEmpty(message = "Los dias de apertura son obligatorios")
     @Size(max = 7, message = "No se pueden marcar mas de 7 dias de apertura")
     private List<String> diasApertura;
@@ -50,12 +56,14 @@ public class SucursalCrearDTO {
     @URL(message = "La foto de perfil debe ser una URL valida")
     private String fotoUrl;
 
+    /** Identificador del proveedor externo, necesario para reemplazar o borrar la foto. */
     private String fotoPublicId;
 
 
-    /// La ubicacion es obligatoria para toda sucursal nueva: los tres valores
-    /// viajan juntos y se validan aqui, antes de llegar al servicio.
-
+    /**
+     * La ubicación es obligatoria para toda sucursal nueva: los tres valores
+     * viajan juntos y se validan aquí, antes de llegar al servicio.
+     */
     @NotNull(message = "La latitud es obligatoria")
     @DecimalMin(value = "-90.0", message = "La latitud debe estar entre -90 y 90")
     @DecimalMax(value = "90.0", message = "La latitud debe estar entre -90 y 90")

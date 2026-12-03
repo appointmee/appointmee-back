@@ -1,5 +1,8 @@
 package com.gg.turnlook.features.pago;
 
+import com.gg.turnlook.features.pago.comandos.PayoutCommand;
+import com.gg.turnlook.features.pago.comandos.RefundCommand;
+import com.gg.turnlook.features.pago.records.PayoutResult;
 import com.gg.turnlook.features.ledger.FinancialOperationService;
 import com.gg.turnlook.features.ledger.FinancialOperationType;
 import com.gg.turnlook.features.pago.dto.PagoResponseDTO;
@@ -28,12 +31,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
+import com.gg.turnlook.features.pago.dto.PagoResponseDTO;
+import com.gg.turnlook.features.pago.dto.PayoutRequestDTO;
+import com.gg.turnlook.features.pago.dto.RefundRequestDTO;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalRepository;
@@ -172,7 +179,7 @@ class PagoApiServiceTest {
         assertEquals(SettlementState.RELEASED, dto.settlementState());
         verify(payoutProvider).pay(any(PayoutCommand.class));
         verify(releaseRepository).save(any(PaymentRelease.class));
-        verify(financialOperationService).cambiarEstado(any(Pago.class), any(PaymentState.class),
+        verify(financialOperationService, times(2)).cambiarEstado(any(Pago.class), any(PaymentState.class),
                 any(SettlementState.class), any(FinancialOperationType.class), any(), any());
     }
 
@@ -200,11 +207,11 @@ class PagoApiServiceTest {
         when(releaseRepository.findByPagoIdOrderByIdAsc(1)).thenReturn(List.of());
 
         assertThrows(ConflictException.class, () -> service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("500.00"), "No asistió")));
+                new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió")));
     }
 
     @Test
-    void reembolsarParcialCambiaEstadoYCuentaEnLedger() {
+    void reembolsarTotalCambiaEstadoYCuentaEnLedger() {
         conRol("ROLE_ADMINISTRADOR");
         PaymentRelease liberacion = new PaymentRelease();
         liberacion.setProviderReference("MOCK-1");
@@ -213,12 +220,20 @@ class PagoApiServiceTest {
                 "PAYOUT-1", PayoutStatus.REFUNDED, "MOCK-REFUND-1", LocalDateTime.now()));
 
         PagoResponseDTO dto = service.reembolsar(1, "admin@example.com",
-                new RefundRequestDTO(new BigDecimal("500.00"), "No asistió"));
+                new RefundRequestDTO(new BigDecimal("1500.00"), "No asistió"));
 
         assertEquals(SettlementState.REFUNDED, dto.settlementState());
         verify(payoutProvider).refund(any(RefundCommand.class));
         verify(financialOperationService).cambiarEstado(any(Pago.class), any(PaymentState.class),
                 any(SettlementState.class), any(FinancialOperationType.class), any(), any());
+    }
+
+    @Test
+    void noSePermitenReembolsosParciales() {
+        conRol("ROLE_ADMINISTRADOR");
+        assertThrows(BadRequestException.class, () -> service.reembolsar(1, "admin@example.com",
+                new RefundRequestDTO(new BigDecimal("1499.99"), "No asistió")));
+        verify(payoutProvider, never()).refund(any(RefundCommand.class));
     }
 
     private void conRol(String rol) {

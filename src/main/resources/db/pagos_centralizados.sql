@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
     event_id     VARCHAR(150) NOT NULL,
     topic        VARCHAR(80),
     action       VARCHAR(80),
+    payment_id   VARCHAR(100),
     payload_hash VARCHAR(64),
     received_at  TIMESTAMP    NOT NULL DEFAULT now(),
     processed_at TIMESTAMP,
@@ -58,6 +59,9 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
     last_error   VARCHAR(500),
     CONSTRAINT uk_webhook_event_proveedor UNIQUE (provider, event_id)
 );
+
+-- Migración idempotente para bases que ya tenían la tabla sin payment_id.
+ALTER TABLE payment_webhook_events ADD COLUMN IF NOT EXISTS payment_id VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_webhook_event_received
     ON payment_webhook_events (received_at);
@@ -105,12 +109,28 @@ CREATE TABLE IF NOT EXISTS payment_configurations (
     id              SERIAL PRIMARY KEY,
     sucursal_id     INTEGER      NOT NULL REFERENCES sucursales(id) ON DELETE CASCADE,
     provider_code   VARCHAR(30)  NOT NULL DEFAULT 'MERCADOPAGO',
+    account_reference VARCHAR(100) NOT NULL DEFAULT 'sandbox-default',
+    oauth_connected BOOLEAN NOT NULL DEFAULT false,
+    oauth_account_id VARCHAR(100),
+    oauth_state VARCHAR(120),
+    oauth_state_expires_at TIMESTAMP,
     enabled_methods VARCHAR(500) NOT NULL DEFAULT 'credit_card,debit_card,account_money',
     environment     VARCHAR(20)  NOT NULL DEFAULT 'TEST',
     active          BOOLEAN      NOT NULL DEFAULT true,
     CONSTRAINT uk_payment_config_sucursal_proveedor
         UNIQUE (sucursal_id, provider_code)
 );
+
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS account_reference VARCHAR(100) NOT NULL DEFAULT 'sandbox-default';
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_connected BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_account_id VARCHAR(100);
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_state VARCHAR(120);
+ALTER TABLE payment_configurations
+    ADD COLUMN IF NOT EXISTS oauth_state_expires_at TIMESTAMP;
 
 
 -- SCRUM-353: resultados persistidos de las órdenes de pago simuladas.

@@ -20,6 +20,7 @@ import com.gg.turnlook.features.imagen.ImagenRepository;
 import com.gg.turnlook.features.imagen.ImagenService;
 import com.gg.turnlook.features.resenia.ReseniaService;
 import com.gg.turnlook.features.solicitud.empleado.GestionEmpleadoService;
+import com.gg.turnlook.features.turno.TurnoBajaService;
 import com.gg.turnlook.features.sucursal.categoria.Categoria;
 import com.gg.turnlook.features.sucursal.categoria.CategoriaRepository;
 import com.gg.turnlook.features.sucursal.categoria.ECategoria;
@@ -72,7 +73,9 @@ class SucursalUbicacionTest {
         gestionEmpleadoService = mock(GestionEmpleadoService.class);
         rolService = mock(RolService.class);
         service = new SucursalService(sucRepo, catRepo, imagenRepo, usuarioService,
-                imagenService, reseniaService, gestionEmpleadoService, rolService);
+                imagenService, reseniaService, gestionEmpleadoService, rolService,
+                mock(TurnoBajaService.class),
+                mock(com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository.class));
         validator = Validation.buildDefaultValidatorFactory().getValidator();
     }
 
@@ -215,7 +218,7 @@ class SucursalUbicacionTest {
     @Test
     void placeIdDuplicadoAlCrearSeRechazaAntesDeGuardar() {
         prepararCreacion();
-        when(sucRepo.existsByGooglePlaceId(anyString())).thenReturn(true);
+        when(sucRepo.existsByActivoTrueAndGooglePlaceId(anyString())).thenReturn(true);
 
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> service.crearSucursal(crearDTO(-34, -58, "ChIJ_duplicado"), EMPLEADOR));
@@ -228,7 +231,7 @@ class SucursalUbicacionTest {
     void placeIdDuplicadoAlModificarSeRechazaAntesDeGuardar() {
         Sucursal suc = sucursalBase(true);
         prepararModificacion(suc);
-        when(sucRepo.existsByGooglePlaceIdAndIdNot("ChIJ_de_otra", ID)).thenReturn(true);
+        when(sucRepo.existsByActivoTrueAndGooglePlaceIdAndIdNot("ChIJ_de_otra", ID)).thenReturn(true);
 
         SucursalModificarDTO dto = new SucursalModificarDTO();
         dto.setLatitud(-34.7);
@@ -262,11 +265,12 @@ class SucursalUbicacionTest {
         sinUbicacion.setId(2);
         sinUbicacion.setDireccion("Calle Sin Ubicacion 3333");
 
-        when(sucRepo.findByActivoTrue()).thenReturn(List.of(conUbicacion, sinUbicacion));
+        when(sucRepo.findOperativas(null, null)).thenReturn(List.of(conUbicacion, sinUbicacion));
         when(reseniaService.getPuntuacionesSucursales(anyList())).thenReturn(Map.of());
 
         List<SucursalMiniDTO> listado = service.listarSucursales();
 
+        verify(sucRepo).findOperativas(null, null);
         assertEquals(2, listado.size());
         SucursalMiniDTO con = listado.stream().filter(d -> d.getId().equals(1)).findFirst().orElseThrow();
         assertEquals(-34.1, con.getLatitud());
@@ -304,12 +308,12 @@ class SucursalUbicacionTest {
         when(catRepo.findById(1)).thenReturn(Optional.of(new Categoria(ECategoria.BARBERIA)));
         when(usuarioService.listarUsuarioPorEmail(EMPLEADOR)).thenReturn(mock(Usuario.class));
         when(sucRepo.existsByDireccionIgnoreCase(anyString())).thenReturn(false);
-        when(sucRepo.existsByGooglePlaceId(anyString())).thenReturn(false);
+        when(sucRepo.existsByActivoTrueAndGooglePlaceId(anyString())).thenReturn(false);
     }
 
     private void prepararModificacion(Sucursal suc) {
         when(sucRepo.findByIdConEmpleador(ID)).thenReturn(Optional.of(suc));
-        when(sucRepo.existsByGooglePlaceIdAndIdNot(anyString(), anyInt())).thenReturn(false);
+        when(sucRepo.existsByActivoTrueAndGooglePlaceIdAndIdNot(anyString(), anyInt())).thenReturn(false);
     }
 
     private void prepararDetalle(Sucursal suc) {

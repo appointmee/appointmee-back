@@ -52,27 +52,35 @@ public class FinancialOperation {
     @Column(nullable = false, precision = 18, scale = 2)
     private BigDecimal amount;
 
+    /** Estado anterior codificado como {@code paymentState/settlementState}. */
     @Column(name = "from_state", length = 30)
     private String fromState;
 
+    /** Estado resultante, con el mismo formato que {@code fromState}. */
     @Column(name = "to_state", length = 30)
     private String toState;
 
+    /** Referencia del proveedor que originó el asiento, cuando la hubo. */
     @Column(name = "provider_reference", length = 100)
     private String providerReference;
 
+    /** Momento del hecho financiero, no necesariamente el de inserción del registro. */
     @Column(name = "occurred_at", nullable = false)
     private LocalDateTime occurredAt;
 
+    /** Hash del asiento anterior; {@code GENESIS} para el primero de la cadena. */
     @Column(name = "prev_hash", length = 64)
     private String prevHash;
 
+    /** Huella SHA-256 calculada sobre la operación y el asiento anterior. */
     @Column(name = "hash", length = 64)
     private String hash;
 
+    /** Usuario o sistema que provocó la transición. */
     @Column(length = 100)
     private String actor;
 
+    /** Fija la fecha del hecho cuando el servicio no la informó explícitamente. */
     @jakarta.persistence.PrePersist
     void alCrear() {
         if (occurredAt == null) {

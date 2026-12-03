@@ -10,7 +10,11 @@ public enum EstadoPagoProveedor {
     CHARGED_BACK,
     UNKNOWN;
 
-    /** Traducción al estado financiero del dominio (no al estado del turno). */
+    /**
+     * Traducción al estado financiero del dominio (no al estado del turno).
+     *
+     * @return estado del pago ya desacoplado del proveedor
+     */
     public PaymentState aPaymentState() {
         return switch (this) {
             case APPROVED -> PaymentState.CAPTURED;
@@ -21,6 +25,16 @@ public enum EstadoPagoProveedor {
         };
     }
 
+    /**
+     * Traduce el estado crudo informado por Mercado Pago a un valor del dominio.
+     *
+     * <p>{@code statusDetail} se recibe por completitud pero no interviene en la
+     * traducción actual: los motivos de rechazo no cambian el estado financiero.</p>
+     *
+     * @param status estado devuelto por el proveedor
+     * @param statusDetail detalle adicional del proveedor, actualmente no utilizado
+     * @return estado traducido, o {@link #UNKNOWN} si no se reconoce
+     */
     public static EstadoPagoProveedor desdeProveedor(String status, String statusDetail) {
         if (status == null || status.isBlank()) {
             return UNKNOWN;

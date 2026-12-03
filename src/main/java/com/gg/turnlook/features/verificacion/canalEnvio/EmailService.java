@@ -11,12 +11,19 @@ import org.springframework.web.util.HtmlUtils;
 import java.util.List;
 import java.util.Map;
 
+/** Proveedor de correo basado en la API de Resend. */
 @Service
 public class EmailService implements CanalEnvioService {
 
     private final RestClient cliente;
     private final String remitente;
 
+    /**
+     * Configura el cliente HTTP con la clave y la dirección de origen.
+     *
+     * @param apiKey clave de la API de Resend
+     * @param remitente dirección "from" de los correos
+     */
     public EmailService(
             @Value("${resend.api-key}") String apiKey,
             @Value("${resend.from}") String remitente) {
@@ -34,6 +41,7 @@ public class EmailService implements CanalEnvioService {
         return CanalVerificacion.EMAIL;
     }
 
+    /** Envía el código de verificación en texto plano, con aviso de vencimiento. */
     @Override
     public void enviarCodigo(String destinatario, String codigo) {
         cliente.post()
@@ -50,6 +58,14 @@ public class EmailService implements CanalEnvioService {
                 .retrieve()
                 .toBodilessEntity();
     }
+    /**
+     * Envía el enlace de restablecimiento de contraseña en HTML y texto.
+     * La URL se escapa antes de incrustarla en el HTML del botón.
+     *
+     * @param destinatario correo del usuario
+     * @param enlace URL de restablecimiento con el token
+     * @param minutos vigencia del enlace
+     */
     public void enviarRecuperacion(String destinatario, String enlace, long minutos) {
         String html = """
                 <!doctype html>
@@ -78,18 +94,35 @@ public class EmailService implements CanalEnvioService {
                 .retrieve().toBodilessEntity();
     }
 
+    /**
+     * @param destinatario correo nuevo al que se envía el código
+     * @param codigo código de seis dígitos generado por CambioCorreoService
+     */
     public void enviarCodigoCambioCorreo(String destinatario, String codigo) {
         enviarTexto(destinatario, "Confirmá tu correo nuevo - AppointMee",
                 "Tu código para cambiar el correo es: " + codigo
                         + "\nVence en 5 minutos. Si no lo solicitaste, ignorá este correo.");
     }
 
+    /**
+     * Avisa al correo anterior que la cuenta cambió de dirección y que las
+     * sesiones fueron cerradas.
+     *
+     * @param destinatario correo anterior del usuario
+     */
     public void enviarAvisoCambioCorreo(String destinatario) {
         enviarTexto(destinatario, "Cambió el correo de tu cuenta - AppointMee",
                 "El correo de tu cuenta de AppointMee se actualizó y cerramos tus sesiones anteriores."
                         + "\nSi no hiciste este cambio, contactá al soporte.");
     }
 
+    /**
+     * Helper común para los correos de texto plano del cambio de correo.
+     *
+     * @param destinatario correo destino
+     * @param asunto asunto del mensaje
+     * @param texto cuerpo del mensaje
+     */
     private void enviarTexto(String destinatario, String asunto, String texto) {
         cliente.post().uri("/emails").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("from", remitente, "to", List.of(destinatario),
@@ -97,6 +130,12 @@ public class EmailService implements CanalEnvioService {
                 .retrieve().toBodilessEntity();
     }
 
+    /**
+     * Avisa que la contraseña fue actualizada y que las sesiones anteriores
+     * quedaron cerradas.
+     *
+     * @param destinatario correo del usuario
+     */
     public void enviarAvisoCambioPassword(String destinatario) {
         cliente.post().uri("/emails").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("from", remitente, "to", List.of(destinatario),

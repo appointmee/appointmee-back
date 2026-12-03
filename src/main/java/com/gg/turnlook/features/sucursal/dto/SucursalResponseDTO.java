@@ -12,8 +12,10 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-
-
+/**
+ * Detalle completo de una sucursal activa: datos de contacto, días de apertura,
+ * puntuación, responsable, empleados, foto principal y galería.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -27,9 +29,9 @@ public class SucursalResponseDTO {
      private LocalDate fechaCreacion;
      private String categoria;
 
-    /// Las horas se devuelven como "HH:mm" para que el <input type="time"> del
-    /// formulario de edicion no mande "HH:mm:ss" de vuelta (Jackson 3 por defecto
-    /// serializa LocalTime con segundos) y el PUT sea rechazado al deserializar.
+    // Las horas se devuelven como "HH:mm" para que el <input type="time"> del
+    // formulario de edición no mande "HH:mm:ss" de vuelta: Jackson serializa
+    // LocalTime con segundos por defecto y el PATCH lo rechazaría al deserializar.
 
     @JsonFormat(pattern = "HH:mm")
     private LocalTime horaApertura;
@@ -45,7 +47,10 @@ public class SucursalResponseDTO {
      private String fotoPerfil;
      private List<ImagenResponseDTO> imagenes;
 
-     /// Pueden ser NULL en sucursales creadas antes de guardar la ubicacion.
+     /**
+      * Pueden ser null en sucursales creadas antes de guardar la ubicación. El
+      * Place ID sí se devuelve para que el formulario pueda reenviarlo intacto.
+      */
      private Double latitud;
      private Double longitud;
      private String googlePlaceId;

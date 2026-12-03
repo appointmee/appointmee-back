@@ -14,23 +14,26 @@ import org.springframework.stereotype.Service;
 
 
 
+/**
+ * Adaptador de usuarios del dominio al modelo {@link UserDetails} de Spring Security.
+ * Carga el usuario por email y expone sus roles en el formato esperado por el framework.
+ */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-
     private final UsuarioService usuarioService;
-
-
 
     public CustomUserDetailsService(UsuarioService usuarioService) {
         this.usuarioService = usuarioService;
     }
 
-
-
-    /// METODOS
-
-
+    /**
+     * Carga un usuario para el proceso de autenticación de Spring Security.
+     *
+     * @param email email usado como nombre de usuario
+     * @return detalles de seguridad con credenciales y roles
+     * @throws UsernameNotFoundException si no existe un usuario con el email indicado
+     */
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
 

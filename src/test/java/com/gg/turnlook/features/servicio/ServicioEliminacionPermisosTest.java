@@ -11,6 +11,7 @@ import com.gg.turnlook.features.imagen.ImagenService;
 import com.gg.turnlook.features.resenia.ReseniaService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
 import com.gg.turnlook.features.usuario.Usuario;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +28,8 @@ class ServicioEliminacionPermisosTest {
 
     @BeforeEach
     void setUp() {
-        service = new ServicioService(repository, sucursalService, mock(ImagenService.class), mock(ReseniaService.class));
+        service = new ServicioService(repository, sucursalService, mock(ImagenService.class), mock(ReseniaService.class), mock(com.gg.turnlook.features.usuario.UsuarioRepository.class), mock(com.gg.turnlook.features.imagen.ImagenRepository.class), mock(EmpleadoDiasLaborablesService.class),
+                mock(com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService.class));
         when(repository.findById(15)).thenReturn(Optional.of(servicio));
         when(servicio.getSucursal()).thenReturn(sucursal);
         when(sucursal.getEmpleador()).thenReturn(empleador);
