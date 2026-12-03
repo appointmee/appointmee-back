@@ -5,7 +5,10 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 
-// Punto de entrada de la aplicación.
+/**
+ * Punto de entrada de la aplicación Spring Boot.
+ * Habilita la programación de tareas para los procesos periódicos del sistema.
+ */
 @SpringBootApplication
 @EnableScheduling
 public class TurnlookApplication {

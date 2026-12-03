@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 
 
+/** Datos públicos de un usuario: identificación y foto resuelta con placeholder. */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

@@ -10,10 +10,12 @@ import org.hibernate.validator.constraints.URL;
 
 
 
+/** Lista de URLs de la galería de una sucursal, entre una y cinco. */
 @Data
 public class ImagenDTO {
 
 
+    /** URLs de las imágenes; cada una debe ser válida y no estar vacía. */
     @NotEmpty(message = "Se deben ingresar URLs obligatoriamente")
     @Size(min = 1, max = 5, message = "Se deben subir entre 1 y 5 imagenes")
     private List<@NotBlank(message = "Las URLs no pueden estar incompletas")

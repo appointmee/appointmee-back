@@ -15,12 +15,23 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class UbicacionSolicitudResponseDTO {
 
+    /** Identificador de la ubicación guardada. */
     private Integer id;
+    /** Dirección propuesta por el solicitante. */
     private String direccion;
+    /** Latitud del lugar. */
     private Double latitud;
+    /** Longitud del lugar. */
     private Double longitud;
+    /** Identificador del lugar en Google Places. */
     private String googlePlaceId;
 
+    /**
+     * Construye la búsqueda pública de Maps con coordenadas y Place ID.
+     * No usa API key ni realiza llamadas a Places ni a Geocoding.
+     *
+     * @return la URL de Maps, o una cadena vacía si falta algún dato necesario
+     */
     public String getUrlGoogleMaps() {
         if (latitud == null || longitud == null
                 || googlePlaceId == null || googlePlaceId.isBlank()) {

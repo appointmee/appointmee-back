@@ -18,6 +18,11 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * Endpoints autenticados de subida, cancelación y limpieza de imágenes. La
+ * subida devuelve un token de cancelación para deshacerla si el formulario se
+ * abandona antes de guardar la entidad.
+ */
 @RestController
 @RequestMapping("/imagenes")
 public class ImagenController {
@@ -34,6 +39,15 @@ public class ImagenController {
         this.imagenService = imagenService;
     }
 
+    /**
+     * Sube el archivo a Cloudinary y emite el token de cancelación. Si falla la
+     * generación del token, borra el archivo recién subido.
+     *
+     * @param archivo imagen a subir
+     * @param tipo carpeta destino en Cloudinary
+     * @param usuario correo de la sesión autenticada
+     * @return URL, public_id, nombre y token de cancelación
+     */
     @PreAuthorize("isAuthenticated()")
     @PostMapping("/upload")
     public ResponseEntity<ImagenSubidaDTO> subir(
@@ -53,6 +67,13 @@ public class ImagenController {
         }
     }
 
+    /**
+     * Descarta una subida pendiente previa validación del token.
+     *
+     * @param imagen public_id y token devueltos por la subida
+     * @param usuario correo de la sesión autenticada
+     * @return 204 No Content
+     */
     @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/upload")
     public ResponseEntity<Void> descartar(
@@ -63,6 +84,12 @@ public class ImagenController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Elimina una imagen que quedó sin uso después de un reemplazo.
+     *
+     * @param publicId identificador del recurso en Cloudinary
+     * @return 204 No Content
+     */
     @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/huérfana")
     public ResponseEntity<Void> eliminarHuérfana(
@@ -72,6 +99,13 @@ public class ImagenController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Convierte errores de enlace de parámetros y del cuerpo en 400 con un
+     * mensaje uniforme, sin exponer detalles de la petición.
+     *
+     * @param error excepción de Spring capturada para este controlador
+     * @return 400 Bad Request con el mensaje de datos inválidos
+     */
     @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class,
             MissingServletRequestPartException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<String> datosInvalidos(Exception error) {

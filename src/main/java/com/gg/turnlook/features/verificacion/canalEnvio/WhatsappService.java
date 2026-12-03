@@ -11,11 +11,16 @@ import org.springframework.web.client.RestClient;
 import java.util.Map;
 import java.util.UUID;
 
+/** Proveedor de códigos por WhatsApp mediante el gateway configurado. */
 @Service
 public class WhatsappService implements CanalEnvioService {
 
     private final RestClient cliente;
 
+    /**
+     * @param url base del gateway de WhatsApp
+     * @param apiKey clave de autenticación del gateway
+     */
     public WhatsappService(
             @Value("${whatsapp.gateway.url}") String url,
             @Value("${whatsapp.gateway.api-key}") String apiKey) {
@@ -31,6 +36,10 @@ public class WhatsappService implements CanalEnvioService {
         return CanalVerificacion.WHATSAPP;
     }
 
+    /**
+     * Envía el código por mensaje de texto con aviso de vencimiento. El eventId
+     * aleatorio evita que el gateway desduplique reenvíos legítimos.
+     */
     @Override
     public void enviarCodigo(String destinatario, String codigo) {
 

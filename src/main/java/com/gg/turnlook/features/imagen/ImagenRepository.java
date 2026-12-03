@@ -14,12 +14,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 
+/** Consultas de imágenes y comprobación de uso de los recursos de Cloudinary. */
 public interface ImagenRepository extends JpaRepository<Imagen, Integer> {
 
+    /** @return imágenes de la galería de la sucursal. */
     List<Imagen> findBySucursal(Sucursal sucursal);
 
+    /** @return cantidad de imágenes en la galería de la sucursal. */
     long countBySucursal(Sucursal sucursal);
 
+    /**
+     * Cuenta cuántas filas con ese public_id siguen en uso. Consulta nativa
+     * porque la posesión se reparte entre cuatro tablas: la propia imagen
+     * (galería), usuarios, sucursales y servicios (foto principal).
+     *
+     * @param publicId identificador del recurso en Cloudinary
+     * @return cantidad de referencias activas; 0 significa que es huérfana
+     */
     @Query(value = """
             SELECT COUNT(*) FROM imagenes i WHERE i.public_id = :publicId AND (
                     i.sucursal_id IS NOT NULL
@@ -30,6 +41,14 @@ public interface ImagenRepository extends JpaRepository<Imagen, Integer> {
             """, nativeQuery = true)
     long contarEnUsoPorPublicId(@Param("publicId") String publicId);
 
+    /**
+     * Borra las filas huérfanas con ese public_id. Excluye las imágenes de
+     * galería (sucursal_id no nulo) y cualquiera referenciada como foto
+     * principal por otra entidad.
+     *
+     * @param publicId identificador del recurso en Cloudinary
+     * @return número de filas eliminadas
+     */
     @Modifying
     @Transactional
     @Query(value = """

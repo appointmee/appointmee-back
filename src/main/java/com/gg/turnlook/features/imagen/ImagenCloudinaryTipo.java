@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.imagen;
 
+/** Tipos de imagen admitidos y carpeta de Cloudinary asociada a cada uno. */
 public enum ImagenCloudinaryTipo {
     PERFIL("perfiles"),
     SUCURSAL("sucursales"),
@@ -12,6 +13,7 @@ public enum ImagenCloudinaryTipo {
         this.carpeta = carpeta;
     }
 
+    /** @return nombre de la carpeta destino dentro de appointmee/. */
     public String getCarpeta() {
         return carpeta;
     }

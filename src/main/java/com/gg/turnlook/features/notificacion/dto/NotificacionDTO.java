@@ -17,10 +17,14 @@ public class NotificacionDTO {
     private TipoNotificacion tipo;
     private String titulo;
     private String mensaje;
+    /** Fecha de creación de la notificación, no la del evento de negocio. */
     private LocalDateTime fecha;
+    /** Indica si el usuario ya la marcó como leída. */
     private boolean leida;
     /** Destino concreto (turno, pago, solicitud o conversación); puede faltar. */
     private TipoDestinoNotificacion destinoTipo;
+    /** Id de la entidad indicada por {@code destinoTipo}; nulo si no hay destino. */
     private Integer destinoId;
+    /** Sucursal asociada al destino, necesaria para construir rutas de turnos y pagos. */
     private Integer sucursalId;
 }

@@ -127,6 +127,25 @@ class ChatWebSocketTest {
     }
 
     @Test
+    void subscribeAlCanalPrivadoDeNotificacionesPasa() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/user/queue/notificaciones");
+        accessor.setUser(new UsernamePasswordAuthenticationToken("cliente@example.com", null, List.of()));
+
+        assertNotNull(interceptor.preSend(mensaje(accessor), canal));
+    }
+
+    @Test
+    void noSePuedeUsarUnDestinoDeNotificacionesConEmail() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/notificaciones/otro@example.com");
+        accessor.setUser(new UsernamePasswordAuthenticationToken("cliente@example.com", null, List.of()));
+
+        assertThrows(AccessDeniedException.class,
+                () -> interceptor.preSend(mensaje(accessor), canal));
+    }
+
+    @Test
     void enviarPersisteYReemiteAlTopic() {
         MensajeCrearDTO dto = new MensajeCrearDTO("hola", UUID.randomUUID());
         MensajeResponseDTO esperado = new MensajeResponseDTO(
