@@ -1,5 +1,8 @@
 package com.gg.turnlook.features.pago;
 
+import com.gg.turnlook.features.pago.comandos.CrearCobroCommand;
+import com.gg.turnlook.features.pago.records.CobroCreado;
+import com.gg.turnlook.features.pago.records.PagoProveedor;
 import com.gg.turnlook.features.payment.PaymentGateway;
 import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.payment.comandos.CrearCobroCommand;

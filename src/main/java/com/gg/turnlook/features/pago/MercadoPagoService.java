@@ -1,5 +1,8 @@
 package com.gg.turnlook.features.pago;
 
+import com.gg.turnlook.features.pago.comandos.CrearCobroCommand;
+import com.gg.turnlook.features.pago.records.CobroCreado;
+import com.gg.turnlook.features.pago.records.PagoProveedor;
 import com.gg.turnlook.features.ledger.FinancialOperationService;
 import com.gg.turnlook.features.ledger.FinancialOperationType;
 import com.gg.turnlook.features.payment.PaymentGateway;
@@ -21,6 +24,8 @@ import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoService;
 import org.springframework.stereotype.Service;
+
+/** Orquesta el cobro usando solo el puerto de dominio, sin SDK del proveedor. */
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 
