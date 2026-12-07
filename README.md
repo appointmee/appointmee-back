@@ -121,8 +121,6 @@ Los controladores se encuentran en `src/main/java/com/gg/turnlook/Backend/Contro
 | `SPRING_DATASOURCE_USERNAME` | Usuario de base de datos |
 | `SPRING_DATASOURCE_PASSWORD` | Contraseña de base de datos |
 | `MP_ACCESS_TOKEN` | Credencial privada de Mercado Pago |
-| `MP_WEBHOOK_SECRET` | Secreto de la app para validar `x-signature` en `/pagos/webhook` (sin valor, los webhooks se rechazan) |
-| `WEBHOOK_OUTBOX_POLL_MS` | Intervalo del worker que procesa los eventos encolados (default 2000 ms) |
 | `JWT_SECRET` | Clave para firmar tokens JWT |
 | `CLOUDINARY_CLOUD_NAME` | Nombre del cloud de Cloudinary |
 | `CLOUDINARY_API_KEY` | API key de Cloudinary |
