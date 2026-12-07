@@ -4,18 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.gg.turnlook.features.pago.Pago;
-import com.gg.turnlook.features.pago.PagoRepository;
-import com.gg.turnlook.features.payment.PaymentState;
-import com.gg.turnlook.features.payment.SettlementState;
-import com.gg.turnlook.features.sucursal.Sucursal;
-import com.gg.turnlook.features.sucursal.SucursalRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,12 +40,6 @@ class TurnoCancelacionAutomaticaTest {
     @Autowired
     private TurnoService turnoService;
 
-    @Autowired
-    private PagoRepository pagoRepository;
-
-    @Autowired
-    private SucursalRepository sucursalRepository;
-
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -65,16 +51,6 @@ class TurnoCancelacionAutomaticaTest {
         turno.setEstado(estado);
         turno.setFechaModificacionEstado(fechaModificacionEstado);
         return turnoRepository.saveAndFlush(turno);
-    }
-
-    private Sucursal crearSucursal(String nombre, String direccion) {
-        Sucursal sucursal = new Sucursal();
-        sucursal.setNombre(nombre);
-        sucursal.setDireccion(direccion);
-        sucursal.setDescripcion("Sucursal de prueba");
-        sucursal.setHoraApertura(LocalTime.of(9, 0));
-        sucursal.setHoraCierre(LocalTime.of(18, 0));
-        return sucursalRepository.saveAndFlush(sucursal);
     }
 
     private LocalDateTime fechaOtroDia() {
@@ -163,27 +139,6 @@ class TurnoCancelacionAutomaticaTest {
 
         assertEquals(0, rechazados);
         assertEquals(EstadoTurno.CONFIRMADO, recargar(turno.getId()).getEstado());
-    }
-
-    @Test
-    @Transactional
-    void pagoCapturadoConTurnoAunPendienteBloqueaElRechazo() {
-        LocalDateTime hace25 = LocalDateTime.now().minusMinutes(25);
-        Turno turno = crearTurno(EstadoTurno.PENDIENTE, fechaOtroDia(), hace25, hace25);
-        Pago pago = new Pago();
-        pago.setTurno(turno);
-        pago.setSucursal(crearSucursal("Sucursal " + turno.getId(), "Av. Test " + turno.getId()));
-        pago.setExternalReference("test-" + turno.getId());
-        pago.setIdempotencyKey("idempotencia-" + turno.getId());
-        pago.setAmount(new BigDecimal("1000"));
-        pago.setPaymentState(PaymentState.CAPTURED);
-        pago.setSettlementState(SettlementState.HELD_POLICY);
-        pagoRepository.saveAndFlush(pago);
-
-        int rechazados = turnoService.cancelarTurnosPendientesVencidos();
-
-        assertEquals(0, rechazados);
-        assertEquals(EstadoTurno.PENDIENTE, recargar(turno.getId()).getEstado());
     }
 
     @Test

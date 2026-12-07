@@ -84,17 +84,16 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                              @Param("nuevoEstado") EstadoTurno nuevoEstado);
 
     /**
-     * Rechaza un turno pendiente vencido de forma atómica: vuelve a validar el estado,
-     * el plazo y que no exista un pago acreditado en la misma sentencia. Así, un pago
-     * confirmado entre la consulta y la actualización no puede ser rechazado.
+     * Rechaza un turno pendiente vencido de forma atómica: vuelve a validar el estado
+     * y el plazo en la misma sentencia. Así, una confirmación de pago ocurrida entre
+     * la consulta y la actualización afecta 0 filas en lugar de sobrescribir el estado.
      * COALESCE usa la fecha de reserva para los turnos que nunca cambiaron de estado.
      *
-     * @param turnoId              turno candidato
-     * @param estadoActual         estado que debe seguir teniendo (PENDIENTE)
-     * @param nuevoEstado          estado a escribir (PAGO_RECHAZADO)
-     * @param fechaLimite          marca máxima admitida para el rechazo, según el plazo del turno
-     * @param estadoPagoAcreditado estado de pago que bloquea el rechazo (CAPTURED)
-     * @return 1 si el turno fue rechazado; 0 si cambió de estado, no venció o ya tiene pago acreditado
+     * @param turnoId      turno candidato
+     * @param estadoActual estado que debe seguir teniendo (PENDIENTE)
+     * @param nuevoEstado  estado a escribir (PAGO_RECHAZADO)
+     * @param fechaLimite  marca máxima admitida para el rechazo, según el plazo del turno
+     * @return 1 si el turno fue rechazado; 0 si cambió de estado o no venció
      */
     @Modifying
     @Query("""
@@ -103,15 +102,11 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
              where t.id = :turnoId
                and t.estado = :estadoActual
                and COALESCE(t.fechaModificacionEstado, t.fechaReserva) <= :fechaLimite
-               and not exists (
-                       select p.id from Pago p
-                        where p.turno.id = t.id and p.paymentState = :estadoPagoAcreditado)
             """)
     int rechazarPendienteVencidoSiEs(@Param("turnoId") Integer turnoId,
                                      @Param("estadoActual") EstadoTurno estadoActual,
                                      @Param("nuevoEstado") EstadoTurno nuevoEstado,
-                                     @Param("fechaLimite") LocalDateTime fechaLimite,
-                                     @Param("estadoPagoAcreditado") com.gg.turnlook.features.payment.PaymentState estadoPagoAcreditado);
+                                     @Param("fechaLimite") LocalDateTime fechaLimite);
 
     /**
      * Selecciona como candidatos a vencimiento los turnos en el estado dado cuya
