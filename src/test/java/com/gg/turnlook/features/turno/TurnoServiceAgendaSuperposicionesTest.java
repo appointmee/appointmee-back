@@ -250,7 +250,7 @@ class TurnoServiceAgendaSuperposicionesTest {
     }
 
     private void agendaSucursal(Turno... turnos) {
-        when(turnoRepo.findAgendaSucursalPorDia(
+        when(turnoRepo.findAgendaSucursalPorDiaActuales(
                 eq(SUCURSAL_ID), eq(FECHA.atStartOfDay()), eq(FECHA.plusDays(1).atStartOfDay()),
                 eq(EstadoTurno.CONFIRMADO)))
                 .thenReturn(List.of(turnos));

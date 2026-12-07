@@ -176,13 +176,16 @@ public class TurnoController {
     }
 
     /**
-     * Fechas del rango con turnos que puedan mostrarse en la agenda: el servicio
-     * exige que el empleado asignado siga activo y trabaje ese día de la semana.
+     * Fechas del rango con turnos que puedan mostrarse en la agenda. Con el
+     * alcance ACTUALES (por defecto) el servicio exige que el empleado asignado
+     * siga activo y trabaje ese día de la semana; con PASADOS devuelve los días
+     * con turnos de personas que ya no tienen un vínculo vigente con la sucursal.
      *
      * @param sucursalId     sucursal consultada
      * @param desde          primer día del rango (inclusive)
      * @param hasta          último día del rango (inclusive)
      * @param estadoTurno    estado exacto a filtrar
+     * @param empleados      alcance de empleados: ACTUALES o PASADOS
      * @param empleadorEmail email del empleador propietario de la sucursal
      * @return fechas ordenadas con agenda no vacía
      */
@@ -193,18 +196,23 @@ public class TurnoController {
             @RequestParam("desde") java.time.LocalDate desde,
             @RequestParam("hasta") java.time.LocalDate hasta,
             @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @RequestParam(value = "empleados", required = false, defaultValue = "ACTUALES")
+            FiltroEmpleadosAgenda empleados,
             @AuthenticationPrincipal String empleadorEmail) {
         return ResponseEntity.ok().body(turnoService.listarDiasConTurnoSucursal(
-                sucursalId, empleadorEmail, desde, hasta, estadoTurno));
+                sucursalId, empleadorEmail, desde, hasta, estadoTurno, empleados));
     }
 
     /**
-     * Agenda de un día junto con los empleados activos que trabajan ese día, para
-     * renderizar una columna por empleado aunque no tenga turnos asignados.
+     * Agenda de un día junto con los empleados que trabajan ese día, para
+     * renderizar una columna por empleado aunque no tenga turnos asignados. Con
+     * el alcance PASADOS las columnas se construyen a partir de los empleados que
+     * ya no pertenecen de forma vigente a la sucursal.
      *
      * @param sucursalId     sucursal consultada
      * @param fecha          día de la agenda
      * @param estadoTurno    estado exacto a filtrar
+     * @param empleados      alcance de empleados: ACTUALES o PASADOS
      * @param empleadorEmail email del empleador propietario de la sucursal
      * @return empleados con columna propia y turnos visibles del día
      */
@@ -214,10 +222,12 @@ public class TurnoController {
             @PathVariable("sucursalId") Integer sucursalId,
             @RequestParam("fecha") java.time.LocalDate fecha,
             @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @RequestParam(value = "empleados", required = false, defaultValue = "ACTUALES")
+            FiltroEmpleadosAgenda empleados,
             @AuthenticationPrincipal String empleadorEmail) {
 
         return ResponseEntity.ok().body(turnoService.listarAgendaSucursalDiaEmpleados(
-                sucursalId, empleadorEmail, fecha, estadoTurno));
+                sucursalId, empleadorEmail, fecha, estadoTurno, empleados));
     }
 
 
