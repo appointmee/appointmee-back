@@ -857,6 +857,32 @@ public class TurnoService {
      */
     public List<java.time.LocalDate> listarDiasConTurnoSucursal(
             Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        return listarDiasConTurnoSucursal(sucursalId, empleadorEmail, desde, hasta, estadoTurno,
+                FiltroEmpleadosAgenda.ACTUALES);
+    }
+
+    /**
+     * Fechas del rango con agenda de sucursal no vacía para el alcance elegido.
+     * Con {@link FiltroEmpleadosAgenda#ACTUALES} además de los turnos visibles en
+     * el estado dado exige que el empleado asignado siga activo y trabaje ese día
+     * de la semana, para no habilitar fechas cuya agenda saldría vacía. Con
+     * {@link FiltroEmpleadosAgenda#PASADOS} devuelve los días con turnos de
+     * personas que ya no tienen un vínculo vigente con la sucursal, sin depender
+     * de días laborables ni de servicios activos.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @param desde          primer día del rango (inclusive)
+     * @param hasta          último día del rango (inclusive)
+     * @param estadoTurno    estado exacto a filtrar
+     * @param filtroEmpleados empleados actuales o pasados; null equivale a actuales
+     * @return fechas ordenadas de forma ascendente
+     * @throws BadRequestException si falta el rango o el estado, o hasta es anterior a desde
+     * @throws ForbiddenException  si el llamador no es el empleador de la sucursal
+     */
+    public List<java.time.LocalDate> listarDiasConTurnoSucursal(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta,
+            EstadoTurno estadoTurno, FiltroEmpleadosAgenda filtroEmpleados) {
         if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
         if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
         if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
@@ -865,22 +891,28 @@ public class TurnoService {
             throw new ForbiddenException("No tenes permisos");
         }
 
+        java.time.LocalDateTime desdeTs = desde.atStartOfDay();
+        java.time.LocalDateTime hastaTs = hasta.plusDays(1).atStartOfDay();
+        if (filtroEmpleados == FiltroEmpleadosAgenda.PASADOS) {
+            return turnoRepo.findDiasConTurnoSucursalPasados(
+                    sucursalId, desdeTs, hastaTs, estadoTurno);
+        }
+
         // Debe coincidir con lo que la agenda diaria puede mostrar: solo turnos
-        // de empleados activos que trabajan ese día. Si no, el calendario
-        // habilita fechas cuya agenda sale vacía.
+        // de empleados activos que trabajan ese día. La proyección evita cargar
+        // entidades y relaciones; los días laborables se resuelven una sola vez
+        // por día de la semana, no por turno.
         Set<Integer> idsActivos = usuarioRepository.findActivosBySucursalId(sucursalId).stream()
                 .map(Usuario::getId)
                 .collect(Collectors.toSet());
         Map<DayOfWeek, Set<Integer>> trabajanPorDia = new EnumMap<>(DayOfWeek.class);
         Set<java.time.LocalDate> fechasConTurno = new TreeSet<>();
-        List<Turno> turnos = FiltroTurnosSuperpuestos.conservarVisibles(
-                turnoRepo.findAgendaSucursalPorDia(
-                        sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno),
-                GRUPO_EMPLEADO);
-        for (Turno turno : turnos) {
-            Integer empleadoId = turno.getEmpleado() == null ? null : turno.getEmpleado().getId();
-            if (empleadoId == null || !idsActivos.contains(empleadoId)) continue;
-            java.time.LocalDate fecha = turno.getFechaHora().toLocalDate();
+        for (Object[] fila : turnoRepo.findTurnosActualesParaDias(
+                sucursalId, desdeTs, hastaTs, estadoTurno)) {
+            java.time.LocalDateTime fechaHora = (java.time.LocalDateTime) fila[0];
+            Integer empleadoId = (Integer) fila[1];
+            if (fechaHora == null || empleadoId == null || !idsActivos.contains(empleadoId)) continue;
+            java.time.LocalDate fecha = fechaHora.toLocalDate();
             DayOfWeek dia = fecha.getDayOfWeek();
             Set<Integer> trabajan = trabajanPorDia.computeIfAbsent(dia,
                     d -> diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, d));
@@ -903,6 +935,32 @@ public class TurnoService {
      */
     public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
             Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        return listarAgendaSucursalDiaEmpleados(sucursalId, empleadorEmail, fecha, estadoTurno,
+                FiltroEmpleadosAgenda.ACTUALES);
+    }
+
+    /**
+     * Agenda de un día con una columna por empleado para el alcance elegido.
+     *
+     * <p>Con {@link FiltroEmpleadosAgenda#ACTUALES} las columnas son los empleados
+     * activos de la sucursal que trabajan ese día de la semana, aunque no tengan
+     * turnos. Con {@link FiltroEmpleadosAgenda#PASADOS} las columnas se derivan de
+     * los turnos visibles del día y solo incluyen a quienes ya no tienen un vínculo
+     * vigente con la sucursal: no hay día laborable ni servicio activo que aplicar,
+     * porque se trata de historial y la persona puede haberse desvinculado.</p>
+     *
+     * @param sucursalId     sucursal consultada
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @param fecha          día consultado
+     * @param estadoTurno    estado exacto a filtrar
+     * @param filtroEmpleados empleados actuales o pasados; null equivale a actuales
+     * @return empleados con columna propia y turnos visibles del día
+     * @throws BadRequestException si falta la fecha o el estado
+     * @throws ForbiddenException  si el llamador no es el empleador de la sucursal
+     */
+    public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno,
+            FiltroEmpleadosAgenda filtroEmpleados) {
         if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
         if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
         Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
@@ -911,8 +969,40 @@ public class TurnoService {
         }
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return agendaSucursalDia(sucursalId, fecha, estadoTurno, filtroEmpleados, desde, hasta);
+    }
+
+    /**
+     * Construye la agenda diaria de la sucursal para el alcance de empleados dado.
+     *
+     * @param sucursalId      sucursal consultada
+     * @param fecha           día consultado
+     * @param estadoTurno     estado exacto a filtrar
+     * @param filtroEmpleados alcance de empleados; null equivale a actuales
+     * @param desde           medianoche del día (inclusive)
+     * @param hasta           medianoche del día siguiente (exclusivo)
+     * @return empleados con columna propia y turnos visibles del día
+     */
+    private AgendaSucursalDiaDTO agendaSucursalDia(
+            Integer sucursalId, java.time.LocalDate fecha, EstadoTurno estadoTurno,
+            FiltroEmpleadosAgenda filtroEmpleados,
+            java.time.LocalDateTime desde, java.time.LocalDateTime hasta) {
+        if (filtroEmpleados == FiltroEmpleadosAgenda.PASADOS) {
+            List<TurnoAgendaDTO> turnos = agendaVisible(
+                    turnoRepo.findAgendaSucursalPorDiaPasados(sucursalId, desde, hasta, estadoTurno),
+                    GRUPO_EMPLEADO);
+            // Una columna por empleado pasado presente en los turnos visibles del
+            // día, sin repetir y conservando el orden en que aparecen.
+            Map<Integer, EmpleadoAgendaDTO> columnas = new LinkedHashMap<>();
+            for (TurnoAgendaDTO turno : turnos) {
+                columnas.computeIfAbsent(turno.getEmpleadoId(), id -> new EmpleadoAgendaDTO(
+                        id, turno.getEmpleadoNombre(), turno.getEmpleadoApellido(), null));
+            }
+            return new AgendaSucursalDiaDTO(new ArrayList<>(columnas.values()), turnos);
+        }
+
         List<TurnoAgendaDTO> turnos = agendaVisible(
-                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                turnoRepo.findAgendaSucursalPorDiaActuales(sucursalId, desde, hasta, estadoTurno),
                 GRUPO_EMPLEADO);
         java.time.DayOfWeek dow = fecha.getDayOfWeek();
         List<Usuario> activos = usuarioRepository.findActivosBySucursalId(sucursalId);
