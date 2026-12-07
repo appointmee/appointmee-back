@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import com.gg.turnlook.auth.BloqueoUsuario;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
-import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.resenia.ReseniaService;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.sucursal.SucursalService;
@@ -53,7 +52,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
                 .thenReturn(List.of(turno));
         // Simula que el pago confirmó el turno después de la consulta.
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
-                eq(EstadoTurno.PAGO_RECHAZADO), any(), eq(PaymentState.CAPTURED)))
+                eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(0);
 
         assertEquals(0, service.cancelarTurnosPendientesVencidos());
@@ -69,14 +68,14 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.findPendientesVencidos(eq(EstadoTurno.PENDIENTE), any()))
                 .thenReturn(List.of(turno));
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
-                eq(EstadoTurno.PAGO_RECHAZADO), any(), eq(PaymentState.CAPTURED)))
+                eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
 
         assertEquals(1, service.cancelarTurnosPendientesVencidos());
 
         ArgumentCaptor<LocalDateTime> limite = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(turnoRepo).rechazarPendienteVencidoSiEs(eq(turno.getId()), eq(EstadoTurno.PENDIENTE),
-                eq(EstadoTurno.PAGO_RECHAZADO), limite.capture(), eq(PaymentState.CAPTURED));
+                eq(EstadoTurno.PAGO_RECHAZADO), limite.capture());
         assertEquals(20, Math.round(java.time.Duration.between(
                 limite.getValue(), LocalDateTime.now()).toMinutes()));
         verify(notificaciones).pagoRechazado(any());
@@ -89,14 +88,14 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.findPendientesVencidos(eq(EstadoTurno.PENDIENTE), any()))
                 .thenReturn(List.of(turno));
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
-                eq(EstadoTurno.PAGO_RECHAZADO), any(), eq(PaymentState.CAPTURED)))
+                eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
 
         service.cancelarTurnosPendientesVencidos();
 
         ArgumentCaptor<LocalDateTime> limite = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(turnoRepo).rechazarPendienteVencidoSiEs(eq(turno.getId()), eq(EstadoTurno.PENDIENTE),
-                eq(EstadoTurno.PAGO_RECHAZADO), limite.capture(), eq(PaymentState.CAPTURED));
+                eq(EstadoTurno.PAGO_RECHAZADO), limite.capture());
         assertEquals(10, Math.round(java.time.Duration.between(
                 limite.getValue(), LocalDateTime.now()).toMinutes()));
     }
