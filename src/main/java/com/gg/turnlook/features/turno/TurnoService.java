@@ -15,7 +15,6 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.servicio.dto.ServicioTurnoResponseDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
-import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
@@ -30,9 +29,6 @@ import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
-import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
-import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
-import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
@@ -48,8 +44,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -97,13 +91,6 @@ public class TurnoService {
     private final BloqueoUsuario bloqueoUsuario;
     private final UsuarioRepository usuarioRepository;
 
-    /**
-     * Publicador de eventos de dominio. Arranca con una implementación vacía para que
-     * las pruebas unitarias que construyen el servicio a mano no necesiten un mock;
-     * Spring lo reemplaza por el publicador real al crear el bean.
-     */
-    private ApplicationEventPublisher publicadorEventos = evento -> { };
-
     public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario, UsuarioRepository usuarioRepository) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
@@ -115,12 +102,6 @@ public class TurnoService {
         this.cierreExcepcionalService = cierreExcepcionalService;
         this.bloqueoUsuario = bloqueoUsuario;
         this.usuarioRepository = usuarioRepository;
-    }
-
-    /** Inyecta el publicador de eventos de dominio en el contexto de la aplicación. */
-    @Autowired
-    public void setPublicadorEventos(ApplicationEventPublisher publicadorEventos) {
-        this.publicadorEventos = publicadorEventos;
     }
 
 
@@ -415,7 +396,6 @@ public class TurnoService {
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoCancelado(turno);
-        publicadorEventos.publishEvent(new TurnoCanceladoEvent(turnoId));
     }
 
 
@@ -454,7 +434,6 @@ public class TurnoService {
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoFinalizado(turno);
-        publicadorEventos.publishEvent(new TurnoRealizadoEvent(turnoId));
     }
 
 
@@ -463,8 +442,8 @@ public class TurnoService {
      * El conteo parte de la última fecha de cambio de estado, o de la creación si
      * nunca cambió, y dura 10 minutos si el turno es del mismo día local de la
      * reserva y 20 en caso contrario. La consulta previa usa el plazo mínimo; la
-     * actualización condicional revalida plazo, estado y ausencia de pago CAPTURED
-     * para no rechazar un pago acreditado entre lectura y escritura.
+     * actualización condicional revalida plazo y estado para no pisar una confirmación
+     * de pago ocurrida entre lectura y escritura.
      *
      * @return cantidad de turnos efectivamente rechazados en esta ejecución
      */
@@ -486,7 +465,7 @@ public class TurnoService {
             }
             int actualizados = turnoRepo.rechazarPendienteVencidoSiEs(
                     turno.getId(), EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO,
-                    limite, PaymentState.CAPTURED);
+                    limite);
             rechazados += actualizados;
             if (actualizados > 0) {
                 notificacionEventosService.pagoRechazado(
@@ -1133,7 +1112,6 @@ public class TurnoService {
         // Sólo se avisa cuando el estado cambió: evita duplicados por webhooks repetidos.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
             notificacionEventosService.pagoRechazado(() -> listarTurnoPorId(turnoId));
-            publicadorEventos.publishEvent(new PagoRechazadoEvent(turnoId));
         }
         return estado;
     }
