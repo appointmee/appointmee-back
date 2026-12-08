@@ -265,7 +265,7 @@ class SucursalDescubrimientoServiceTest {
 
     private SucursalMiniDTO dto(Integer id, String categoria) {
         return new SucursalMiniDTO(id, "Sucursal " + id, categoria, null,
-                null, 0L, List.of(), null, null);
+                null, 0L, List.of(), null, null, false);
     }
 
     private List<Integer> ids(List<SucursalMiniDTO> sucursales) {
