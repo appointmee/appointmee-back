@@ -490,7 +490,8 @@ public class UsuarioService {
                         puntuacionDe(puntuaciones.get(suc.getId())),
                         cantidadDe(puntuaciones.get(suc.getId())),
                         DiasSemanaUtil.aNombres(suc.getDiasApertura()),
-                        suc.getLatitud(), suc.getLongitud())
+                        suc.getLatitud(), suc.getLongitud(),
+                        suc.isPermitePagoEnLocal())
                 )
                 .toList());
 

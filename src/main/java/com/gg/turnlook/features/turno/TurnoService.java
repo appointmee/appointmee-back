@@ -1109,7 +1109,8 @@ public class TurnoService {
                 sucursal.getTelefono(),
                 sucursal.getCategoria() == null ? null
                         : sucursal.getCategoria().getCategoria().name(),
-                FotoPerfilUsuario.resolver(sucursal.getFotoPerfil()));
+                FotoPerfilUsuario.resolver(sucursal.getFotoPerfil()),
+                sucursal.isPermitePagoEnLocal());
     }
 
 
@@ -1216,6 +1217,64 @@ public class TurnoService {
      */
     public EstadoTurno verificarTurnoParaWebhook(Integer turnoId) {
         return estadoDeTurno(turnoId);
+    }
+
+    /**
+     * Confirma un turno pendiente con pago presencial en la sucursal. No inicia
+     * Mercado Pago, no espera webhooks y no registra pagos: solo confirma el turno
+     * si el cliente es el dueño, la sucursal lo permite, el turno sigue PENDIENTE
+     * y su plazo de pago no venció. La actualización es condicional para evitar
+     * carreras con el vencimiento automático.
+     *
+     * @param turnoId      turno a confirmar
+     * @param clienteEmail email del cliente autenticado
+     * @throws ForbiddenException  si el turno pertenece a otro cliente
+     * @throws ConflictException   si la modalidad no está habilitada, el turno no está
+     *                             pendiente o el plazo venció
+     * @throws NotFoundException   si el turno no existe
+     */
+    @Transactional
+    public void confirmarPagoEnLocal(Integer turnoId, String clienteEmail) {
+        Turno turno = listarTurnoPorId(turnoId);
+
+        if (!turno.getCliente().getEmail().equals(clienteEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+
+        Sucursal sucursal = turno.getServicio().getSucursal();
+        if (sucursal == null || !sucursal.isPermitePagoEnLocal()) {
+            throw new ConflictException("Esta sucursal no permite confirmar turnos con pago en el local");
+        }
+
+        if (turno.getEstado() != EstadoTurno.PENDIENTE) {
+            throw new ConflictException("Solo se pueden confirmar en el local turnos pendientes");
+        }
+
+        int minutos = PlazoPagoTurno.minutos(turno.getFechaHora(), turno.getFechaReserva());
+        LocalDateTime limite = PlazoPagoTurno.ahora().minusMinutes(minutos);
+        LocalDateTime inicio = turno.getFechaModificacionEstado() != null
+                ? turno.getFechaModificacionEstado() : turno.getFechaReserva();
+        if (inicio == null || !inicio.isAfter(limite)) {
+            throw new ConflictException("El turno venció y ya no puede confirmarse con pago en el local");
+        }
+
+        int actualizados = turnoRepo.confirmarPendienteNoVencidoSiEs(
+                turnoId, EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO, limite);
+        EstadoTurno estado = estadoDeTurno(turnoId);
+
+        if (actualizados > 0 && (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO)) {
+            notificacionEventosService.pagoAprobado(() -> listarTurnoPorId(turnoId));
+            return;
+        }
+
+        // Si no actualizó, releer el estado para responder de forma segura.
+        if (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO) {
+            return; // ya confirmado por otra operación concurrente
+        }
+        if (estado == EstadoTurno.PENDIENTE) {
+            throw new ConflictException("El turno venció y ya no puede confirmarse con pago en el local");
+        }
+        throw new ConflictException("Solo se pueden confirmar en el local turnos pendientes");
     }
 
     /**

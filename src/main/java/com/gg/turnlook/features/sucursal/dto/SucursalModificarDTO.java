@@ -76,4 +76,7 @@ public class SucursalModificarDTO {
     @Size(max = 255, message = "El Google Place ID no puede superar los 255 caracteres")
     private String googlePlaceId;
 
+    /** Habilita o deshabilita el pago presencial; null no modifica el valor. */
+    private Boolean permitePagoEnLocal;
+
 }

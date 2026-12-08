@@ -73,6 +73,14 @@ public class Sucursal {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /**
+     * Habilita que el cliente confirme un turno presencialmente en la sucursal,
+     * sin iniciar el flujo de Mercado Pago. AppointMee no registra ni verifica
+     * el cobro presencial: la gestión queda a cargo de la sucursal.
+     */
+    @Column(name = "permite_pago_en_local", nullable = false)
+    private boolean permitePagoEnLocal = false;
+
 
     /** Latitud del punto de atención. Null en sucursales anteriores a la funcionalidad de ubicación. */
     @Column(name = "latitud", nullable = true)

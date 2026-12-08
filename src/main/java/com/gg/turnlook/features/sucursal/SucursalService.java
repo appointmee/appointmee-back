@@ -170,6 +170,7 @@ public class SucursalService {
         suc.setLatitud(sucursal.getLatitud());
         suc.setLongitud(sucursal.getLongitud());
         suc.setGooglePlaceId(googlePlaceId);
+        suc.setPermitePagoEnLocal(sucursal.isPermitePagoEnLocal());
 
         suc.setFotoPerfil(imagenService.crearFotoPerfil(sucursal.getFotoUrl(), sucursal.getFotoPublicId()));
 
@@ -254,6 +255,10 @@ public class SucursalService {
             suc.setLatitud(sucursal.getLatitud());
             suc.setLongitud(sucursal.getLongitud());
             suc.setGooglePlaceId(googlePlaceId);
+        }
+
+        if (sucursal.getPermitePagoEnLocal() != null) {
+            suc.setPermitePagoEnLocal(sucursal.getPermitePagoEnLocal());
         }
 
         // Se valida al final porque el PATCH puede cambiar apertura y cierre en
@@ -525,7 +530,8 @@ public class SucursalService {
                         puntuacionDe(puntuaciones.get(suc.getId())),
                         cantidadDe(puntuaciones.get(suc.getId())),
                         DiasSemanaUtil.aNombres(suc.getDiasApertura()),
-                        suc.getLatitud(), suc.getLongitud())
+                        suc.getLatitud(), suc.getLongitud(),
+                        suc.isPermitePagoEnLocal())
                 )
                 .toList());
     }
@@ -680,6 +686,7 @@ public class SucursalService {
         dto.setLatitud(suc.getLatitud());
         dto.setLongitud(suc.getLongitud());
         dto.setGooglePlaceId(suc.getGooglePlaceId());
+        dto.setPermitePagoEnLocal(suc.isPermitePagoEnLocal());
 
         // Un único agregado de reseñas provee promedio y cantidad; antes se
         // hacían dos consultas separadas para el mismo detalle.

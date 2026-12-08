@@ -78,4 +78,7 @@ public class SucursalCrearDTO {
     @Size(max = 255, message = "El Google Place ID no puede superar los 255 caracteres")
     private String googlePlaceId;
 
+    /** Permite confirmar turnos presencialmente en la sucursal (default false). */
+    private boolean permitePagoEnLocal = false;
+
 }

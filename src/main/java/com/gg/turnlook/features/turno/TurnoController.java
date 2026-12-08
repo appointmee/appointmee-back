@@ -54,6 +54,24 @@ public class TurnoController {
         return ResponseEntity.ok().body("Se reserv├│ el turno correctamente");
     }
 
+    /**
+     * Confirma un turno pendiente con pago presencial en la sucursal. No usa
+     * Mercado Pago ni registra cobros: solo confirma la reserva si la sucursal
+     * habilitó la modalidad y el turno sigue vigente.
+     *
+     * @param turnoId      turno a confirmar
+     * @param clienteEmail email del cliente autenticado
+     * @return confirmación de la reserva
+     */
+    @PreAuthorize("hasRole('CLIENTE')")
+    @PostMapping("/{turnoId}/confirmar-pago-local")
+    public ResponseEntity<?> confirmarPagoEnLocal(@PathVariable("turnoId") Integer turnoId,
+                                                  @AuthenticationPrincipal String clienteEmail) {
+
+        turnoService.confirmarPagoEnLocal(turnoId, clienteEmail);
+        return ResponseEntity.ok().body("El turno se confirmó para pagar en la sucursal");
+    }
+
 
     /**
      * Devuelve los horarios libres de cada día de la ventana de reservas para el
