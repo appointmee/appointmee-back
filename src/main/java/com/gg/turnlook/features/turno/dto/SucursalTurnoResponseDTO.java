@@ -24,4 +24,6 @@ public class SucursalTurnoResponseDTO {
     private String categoria;
     /** URL resuelta de la foto de perfil; null si la sucursal no tiene imagen. */
     private String fotoPerfil;
+    /** Habilita confirmar turnos presencialmente en la sucursal. */
+    private boolean permitePagoEnLocal;
 }

@@ -34,6 +34,9 @@ public class SucursalMiniDTO {
     private Double latitud;
     private Double longitud;
 
+    /** Indica si la sucursal permite confirmar turnos con pago presencial. */
+    private boolean permitePagoEnLocal;
+
 }
 
 

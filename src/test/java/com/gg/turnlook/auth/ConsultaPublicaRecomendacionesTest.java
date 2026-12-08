@@ -44,7 +44,7 @@ class ConsultaPublicaRecomendacionesTest {
     @BeforeEach
     void prepararSeccionesPublicas() {
         SucursalMiniDTO publica = new SucursalMiniDTO(
-                7, "Sucursal central", "PELUQUERIA", null, 4.5, 10L, List.of(), null, null);
+                7, "Sucursal central", "PELUQUERIA", null, 4.5, 10L, List.of(), null, null, false);
         when(descubrimiento.obtenerRecomendaciones("anonymousUser")).thenReturn(
                 new RecomendacionesSucursalesDTO(
                         List.of(publica), List.of(publica), List.of(publica),

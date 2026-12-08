@@ -109,6 +109,30 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                                      @Param("fechaLimite") LocalDateTime fechaLimite);
 
     /**
+     * Confirma un turno pendiente por pago presencial solo si sigue pendiente y su
+     * plazo no venció. La condición se evalúa en la misma UPDATE para evitar carreras
+     * con el vencimiento automático o con otro intento de confirmación.
+     *
+     * @param turnoId      turno a confirmar
+     * @param estadoActual estado que debe seguir teniendo (PENDIENTE)
+     * @param nuevoEstado  estado resultante (CONFIRMADO)
+     * @param fechaLimite  marca a partir de la cual el turno se considera vencido
+     * @return 1 si se confirmó; 0 si ya no estaba pendiente o ya venció
+     */
+    @Modifying
+    @Query("""
+            update Turno t
+               set t.estado = :nuevoEstado, t.fechaModificacionEstado = CURRENT_TIMESTAMP
+             where t.id = :turnoId
+               and t.estado = :estadoActual
+               and COALESCE(t.fechaModificacionEstado, t.fechaReserva) > :fechaLimite
+            """)
+    int confirmarPendienteNoVencidoSiEs(@Param("turnoId") Integer turnoId,
+                                        @Param("estadoActual") EstadoTurno estadoActual,
+                                        @Param("nuevoEstado") EstadoTurno nuevoEstado,
+                                        @Param("fechaLimite") LocalDateTime fechaLimite);
+
+    /**
      * Selecciona como candidatos a vencimiento los turnos en el estado dado cuya
      * última marca de tiempo no supera el límite: se usa fechaModificacionEstado
      * cuando existe y fechaReserva en caso contrario. El EntityGraph precarga las
