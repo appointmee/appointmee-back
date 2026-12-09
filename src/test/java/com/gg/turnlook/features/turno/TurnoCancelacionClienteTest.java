@@ -103,6 +103,30 @@ class TurnoCancelacionClienteTest {
     }
 
     @Test
+    void clienteCancelaSuTurnoPendienteSinImportarLaAnticipacion() {
+        Turno turno = turno(EstadoTurno.PENDIENTE,
+                LocalDateTime.now().plusMinutes(30), cliente);
+
+        service.cancelarTurno(turno.getId(), CLIENTE);
+
+        assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
+        verify(turnoRepo).save(turno);
+        verify(eventos).turnoCancelado(turno);
+    }
+
+    @Test
+    void clienteCancelaSuTurnoPendienteAunqueYaHayaComenzado() {
+        Turno turno = turno(EstadoTurno.PENDIENTE,
+                LocalDateTime.now().minusMinutes(5), cliente);
+
+        service.cancelarTurno(turno.getId(), CLIENTE);
+
+        assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
+        verify(turnoRepo).save(turno);
+        verify(eventos).turnoCancelado(turno);
+    }
+
+    @Test
     void clienteNoPuedeCancelarElTurnoDeOtroUsuario() {
         Turno turno = turno(EstadoTurno.CONFIRMADO, LocalDateTime.now().plusHours(8), otroCliente);
 
