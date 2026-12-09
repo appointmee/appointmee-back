@@ -75,6 +75,11 @@ public class TurnoService {
     private static final int INTERVALO_MINUTOS = 30;
     // Un turno del cliente bloquea 30 minutos a cada lado de su intervalo.
     private static final int MINUTOS_SEPARACION_CLIENTE = 30;
+    // El cliente puede cancelar con 6 horas o más de anticipación; menos se rechaza.
+    static final int HORAS_MINIMAS_CANCELACION_CLIENTE = 6;
+    // Estados que el cliente puede cancelar; los cerrados se conservan como histórico.
+    private static final List<EstadoTurno> ESTADOS_CANCELABLES_CLIENTE =
+            List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
     // CANCELADO y PAGO_RECHAZADO liberan la agenda; solo estos estados ocupan al cliente.
     private static final List<EstadoTurno> ESTADOS_BLOQUEANTES_CLIENTE =
             List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
@@ -366,31 +371,69 @@ public class TurnoService {
 
 
     /**
-     * Cancela un turno CONFIRMADO del empleador de la sucursal y notifica a las
-     * partes. No interactúa con pagos: la cancelación no genera reembolsos.
+     * Cancela un turno para el empleador de la sucursal o para el cliente titular.
      *
-     * @param turnoId        turno a cancelar
-     * @param empleadorEmail email del empleador propietario de la sucursal
-     * @throws ForbiddenException si el llamador no es el empleador de la sucursal
-     * @throws ConflictException  si el turno no está CONFIRMADO
+     * <p>El empleador conserva la regla existente: sólo puede cancelar turnos
+     * CONFIRMADO de su sucursal, sin restricción de anticipación. El cliente sólo
+     * puede cancelar sus propios turnos PENDIENTE o CONFIRMADO cuando faltan al
+     * menos {@value #HORAS_MINIMAS_CANCELACION_CLIENTE} horas para el inicio. La
+     * validación temporal usa la fecha y hora del servidor. Ambos caminos comparten
+     * la misma transición de estado, persistencia y notificación; no se generan
+     * reembolsos ni movimientos de pago.</p>
+     *
+     * @param turnoId   turno a cancelar
+     * @param userEmail email del empleador propietario o del cliente titular
+     * @throws ForbiddenException si el llamador no es el empleador ni el cliente del turno
+     * @throws ConflictException  si el turno no cumple el estado o la anticipación requeridos
      * @throws NotFoundException  si el turno no existe
      */
     @Transactional
-    public void cancelarTurno(Integer turnoId, String empleadorEmail) {
+    public void cancelarTurno(Integer turnoId, String userEmail) {
 
         Turno turno = listarTurnoPorId(turnoId);
 
-        if (!turno.getServicio().getSucursal().getEmpleador().getEmail()
-                .equals(empleadorEmail)) {
+        String empleadorEmail = turno.getServicio().getSucursal().getEmpleador().getEmail();
+        if (empleadorEmail.equals(userEmail)) {
+            // Regla vigente del empleador: solo CONFIRMADO y sin límite de tiempo.
+            if (turno.getEstado() != EstadoTurno.CONFIRMADO) {
+                throw new ConflictException("El turno no está confirmado");
+            }
+        } else if (turno.getCliente() != null
+                && turno.getCliente().getEmail().equals(userEmail)) {
+            validarCancelacionCliente(turno);
+        } else {
             throw new ForbiddenException("No tenes permisos");
         }
 
-        // Regla vigente: solo CONFIRMADO puede cancelarse aquí; los PENDIENTE vencidos
-        // los rechaza el vencimiento de pago, no esta operación.
-        if (turno.getEstado() != EstadoTurno.CONFIRMADO) {
-            throw new ConflictException("El turno no está confirmado");
+        aplicarCancelacion(turno);
+    }
+
+    /**
+     * Valida las condiciones exclusivas del cliente: estado abierto y al menos
+     * seis horas de anticipación medidas contra el reloj real del servidor.
+     *
+     * @param turno turno del cliente autenticado
+     * @throws ConflictException si el estado no es cancelable o falta anticipación
+     */
+    private void validarCancelacionCliente(Turno turno) {
+        if (!ESTADOS_CANCELABLES_CLIENTE.contains(turno.getEstado())) {
+            throw new ConflictException("El turno no se puede cancelar en su estado actual");
         }
 
+        if (LocalDateTime.now().plusHours(HORAS_MINIMAS_CANCELACION_CLIENTE)
+                .isAfter(turno.getFechaHora())) {
+            throw new ConflictException(
+                    "No podés cancelar este turno porque faltan menos de 6 horas para su inicio");
+        }
+    }
+
+    /**
+     * Aplica la transición común de cancelación y emite la notificación existente.
+     * La agenda libera el horario porque las consultas excluyen CANCELADO.
+     *
+     * @param turno turno validado que pasa a CANCELADO
+     */
+    private void aplicarCancelacion(Turno turno) {
         turno.setEstado(EstadoTurno.CANCELADO);
         turno.setFechaModificacionEstado(LocalDateTime.now());
         turnoRepo.save(turno);
