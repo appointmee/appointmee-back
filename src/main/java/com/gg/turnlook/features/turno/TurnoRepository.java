@@ -84,17 +84,16 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
                              @Param("nuevoEstado") EstadoTurno nuevoEstado);
 
     /**
-     * Rechaza un turno pendiente vencido de forma atómica: vuelve a validar el estado,
-     * el plazo y que no exista un pago acreditado en la misma sentencia. Así, un pago
-     * confirmado entre la consulta y la actualización no puede ser rechazado.
+     * Rechaza un turno pendiente vencido de forma atómica: vuelve a validar el estado
+     * y el plazo en la misma sentencia. Así, una confirmación de pago ocurrida entre
+     * la consulta y la actualización afecta 0 filas en lugar de sobrescribir el estado.
      * COALESCE usa la fecha de reserva para los turnos que nunca cambiaron de estado.
      *
-     * @param turnoId              turno candidato
-     * @param estadoActual         estado que debe seguir teniendo (PENDIENTE)
-     * @param nuevoEstado          estado a escribir (PAGO_RECHAZADO)
-     * @param fechaLimite          marca máxima admitida para el rechazo, según el plazo del turno
-     * @param estadoPagoAcreditado estado de pago que bloquea el rechazo (CAPTURED)
-     * @return 1 si el turno fue rechazado; 0 si cambió de estado, no venció o ya tiene pago acreditado
+     * @param turnoId      turno candidato
+     * @param estadoActual estado que debe seguir teniendo (PENDIENTE)
+     * @param nuevoEstado  estado a escribir (PAGO_RECHAZADO)
+     * @param fechaLimite  marca máxima admitida para el rechazo, según el plazo del turno
+     * @return 1 si el turno fue rechazado; 0 si cambió de estado o no venció
      */
     @Modifying
     @Query("""
@@ -103,15 +102,35 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
              where t.id = :turnoId
                and t.estado = :estadoActual
                and COALESCE(t.fechaModificacionEstado, t.fechaReserva) <= :fechaLimite
-               and not exists (
-                       select p.id from Pago p
-                        where p.turno.id = t.id and p.paymentState = :estadoPagoAcreditado)
             """)
     int rechazarPendienteVencidoSiEs(@Param("turnoId") Integer turnoId,
                                      @Param("estadoActual") EstadoTurno estadoActual,
                                      @Param("nuevoEstado") EstadoTurno nuevoEstado,
-                                     @Param("fechaLimite") LocalDateTime fechaLimite,
-                                     @Param("estadoPagoAcreditado") com.gg.turnlook.features.payment.PaymentState estadoPagoAcreditado);
+                                     @Param("fechaLimite") LocalDateTime fechaLimite);
+
+    /**
+     * Confirma un turno pendiente por pago presencial solo si sigue pendiente y su
+     * plazo no venció. La condición se evalúa en la misma UPDATE para evitar carreras
+     * con el vencimiento automático o con otro intento de confirmación.
+     *
+     * @param turnoId      turno a confirmar
+     * @param estadoActual estado que debe seguir teniendo (PENDIENTE)
+     * @param nuevoEstado  estado resultante (CONFIRMADO)
+     * @param fechaLimite  marca a partir de la cual el turno se considera vencido
+     * @return 1 si se confirmó; 0 si ya no estaba pendiente o ya venció
+     */
+    @Modifying
+    @Query("""
+            update Turno t
+               set t.estado = :nuevoEstado, t.fechaModificacionEstado = CURRENT_TIMESTAMP
+             where t.id = :turnoId
+               and t.estado = :estadoActual
+               and COALESCE(t.fechaModificacionEstado, t.fechaReserva) > :fechaLimite
+            """)
+    int confirmarPendienteNoVencidoSiEs(@Param("turnoId") Integer turnoId,
+                                        @Param("estadoActual") EstadoTurno estadoActual,
+                                        @Param("nuevoEstado") EstadoTurno nuevoEstado,
+                                        @Param("fechaLimite") LocalDateTime fechaLimite);
 
     /**
      * Selecciona como candidatos a vencimiento los turnos en el estado dado cuya
@@ -513,6 +532,140 @@ public interface TurnoRepository extends JpaRepository<Turno, Integer> {
             ORDER BY CAST(t.fechaHora AS LocalDate) ASC
             """)
     List<java.time.LocalDate> findDiasConTurnoSucursal(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    /**
+     * Proyección liviana de los turnos de empleados actuales de la sucursal en un
+     * rango y estado, con la fecha de inicio y el id del empleado. Evita cargar
+     * entidades y relaciones: el servicio solo necesita ambos datos para resolver
+     * los días habilitados del calendario.
+     *
+     * <p>La pertenencia y el estado de la cuenta se resuelven en la base con
+     * {@code EXISTS}, de modo que el filtro no multiplica filas ni requiere una
+     * consulta por turno.</p>
+     *
+     * @param sucursalId  sucursal del servicio reservado
+     * @param desde       medianoche del primer día (inclusive)
+     * @param hasta       medianoche posterior al último día (exclusivo)
+     * @param estadoTurno estado exacto que deben tener los turnos
+     * @return pares {@code [fechaHora, empleadoId]} ordenados por fecha
+     */
+    @Query("""
+            SELECT t.fechaHora, t.empleado.id
+            FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+              AND t.empleado IS NOT NULL
+              AND t.empleado.activo = true
+              AND EXISTS (
+                  SELECT 1 FROM Sucursal s JOIN s.empleados e
+                  WHERE s.id = :sucursalId AND e.id = t.empleado.id
+              )
+            ORDER BY t.fechaHora ASC
+            """)
+    List<Object[]> findTurnosActualesParaDias(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    /**
+     * Días con al menos un turno de un empleado que ya no pertenece de forma
+     * vigente a la sucursal. La condición se resuelve con {@code NOT EXISTS}
+     * sobre {@code sucursal_empleados}: cubre tanto la desvinculación como la
+     * baja de la cuenta, y no depende de días laborables ni de servicios activos
+     * porque se trata de historial.
+     *
+     * @param sucursalId  sucursal del servicio reservado
+     * @param desde       medianoche del primer día (inclusive)
+     * @param hasta       medianoche posterior al último día (exclusivo)
+     * @param estadoTurno estado exacto que deben tener los turnos
+     * @return fechas ordenadas de forma ascendente
+     */
+    @Query("""
+            SELECT DISTINCT CAST(t.fechaHora AS LocalDate)
+            FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+              AND t.empleado IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM Sucursal s JOIN s.empleados e
+                  WHERE s.id = :sucursalId
+                    AND e.id = t.empleado.id
+                    AND e.activo = true
+              )
+            ORDER BY CAST(t.fechaHora AS LocalDate) ASC
+            """)
+    List<java.time.LocalDate> findDiasConTurnoSucursalPasados(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    /**
+     * Turnos del día de empleados actuales de la sucursal, con las relaciones que
+     * la agenda necesita. La pertenencia vigente y la cuenta activa se filtran en
+     * la base para no devolver turnos de personas que ya no ocupan una columna.
+     *
+     * @param sucursalId  sucursal del servicio reservado
+     * @param desde       medianoche del día consultado (inclusive)
+     * @param hasta       medianoche del día siguiente (exclusivo)
+     * @param estadoTurno estado exacto a mostrar en la agenda
+     * @return turnos del día de empleados actuales, pendientes del filtro de superposición
+     */
+    @EntityGraph(attributePaths = {"cliente", "empleado", "servicio"})
+    @Query("""
+            SELECT t FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+              AND t.empleado IS NOT NULL
+              AND t.empleado.activo = true
+              AND EXISTS (
+                  SELECT 1 FROM Sucursal s JOIN s.empleados e
+                  WHERE s.id = :sucursalId AND e.id = t.empleado.id
+              )
+            ORDER BY t.fechaHora ASC, t.empleado.id ASC
+            """)
+    List<Turno> findAgendaSucursalPorDiaActuales(
+            @Param("sucursalId") Integer sucursalId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("estadoTurno") EstadoTurno estadoTurno);
+
+    /**
+     * Turnos del día de empleados que ya no pertenecen de forma vigente a la
+     * sucursal, con cliente, empleado y servicio precargados. La persona sigue
+     * existiendo como usuario aunque esté inactiva, por lo que el detalle y la
+     * columna histórica se pueden construir sin consultas adicionales.
+     *
+     * @param sucursalId  sucursal del servicio reservado
+     * @param desde       medianoche del día consultado (inclusive)
+     * @param hasta       medianoche del día siguiente (exclusivo)
+     * @param estadoTurno estado exacto a mostrar en la agenda
+     * @return turnos del día de empleados pasados, pendientes del filtro de superposición
+     */
+    @EntityGraph(attributePaths = {"cliente", "empleado", "servicio"})
+    @Query("""
+            SELECT t FROM Turno t
+            WHERE t.servicio.sucursal.id = :sucursalId
+              AND t.fechaHora >= :desde AND t.fechaHora < :hasta
+              AND t.estado = :estadoTurno
+              AND t.empleado IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM Sucursal s JOIN s.empleados e
+                  WHERE s.id = :sucursalId
+                    AND e.id = t.empleado.id
+                    AND e.activo = true
+              )
+            ORDER BY t.fechaHora ASC, t.empleado.id ASC
+            """)
+    List<Turno> findAgendaSucursalPorDiaPasados(
             @Param("sucursalId") Integer sucursalId,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,

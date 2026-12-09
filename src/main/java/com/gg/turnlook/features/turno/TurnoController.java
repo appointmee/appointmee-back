@@ -54,6 +54,24 @@ public class TurnoController {
         return ResponseEntity.ok().body("Se reserv├│ el turno correctamente");
     }
 
+    /**
+     * Confirma un turno pendiente con pago presencial en la sucursal. No usa
+     * Mercado Pago ni registra cobros: solo confirma la reserva si la sucursal
+     * habilitó la modalidad y el turno sigue vigente.
+     *
+     * @param turnoId      turno a confirmar
+     * @param clienteEmail email del cliente autenticado
+     * @return confirmación de la reserva
+     */
+    @PreAuthorize("hasRole('CLIENTE')")
+    @PostMapping("/{turnoId}/confirmar-pago-local")
+    public ResponseEntity<?> confirmarPagoEnLocal(@PathVariable("turnoId") Integer turnoId,
+                                                  @AuthenticationPrincipal String clienteEmail) {
+
+        turnoService.confirmarPagoEnLocal(turnoId, clienteEmail);
+        return ResponseEntity.ok().body("El turno se confirmó para pagar en la sucursal");
+    }
+
 
     /**
      * Devuelve los horarios libres de cada día de la ventana de reservas para el
@@ -76,19 +94,22 @@ public class TurnoController {
 
 
     /**
-     * Cancela un turno CONFIRMADO del empleador autenticado: otros estados y
-     * turnos de sucursales ajenas se rechazan.
+     * Cancela un turno del usuario autenticado. El empleador conserva la regla
+     * existente (sólo CONFIRMADO de su sucursal); el cliente sólo puede cancelar
+     * sus propios turnos PENDIENTE sin límite de anticipación y sus turnos
+     * CONFIRMADO con al menos 6 horas. El servicio distingue ambos casos y
+     * comparte el mismo efecto.
      *
-     * @param turnoId        turno a cancelar
-     * @param empleadorEmail email del empleador que solicita la cancelación
+     * @param turnoId   turno a cancelar
+     * @param userEmail email del empleador o del cliente que solicita la cancelación
      * @return confirmación de la cancelación
      */
-    @PreAuthorize("hasRole('EMPLEADOR')")
+    @PreAuthorize("hasAnyRole('EMPLEADOR','CLIENTE')")
     @DeleteMapping("/cancelar/{turnoId}")
     public ResponseEntity<?> cancelarTurno(@PathVariable("turnoId") Integer turnoId,
-                                           @AuthenticationPrincipal String empleadorEmail) {
+                                           @AuthenticationPrincipal String userEmail) {
 
-        turnoService.cancelarTurno(turnoId, empleadorEmail);
+        turnoService.cancelarTurno(turnoId, userEmail);
         return ResponseEntity.ok().body("Se cancel├│ el turno correctamente");
     }
 
@@ -176,13 +197,16 @@ public class TurnoController {
     }
 
     /**
-     * Fechas del rango con turnos que puedan mostrarse en la agenda: el servicio
-     * exige que el empleado asignado siga activo y trabaje ese día de la semana.
+     * Fechas del rango con turnos que puedan mostrarse en la agenda. Con el
+     * alcance ACTUALES (por defecto) el servicio exige que el empleado asignado
+     * siga activo y trabaje ese día de la semana; con PASADOS devuelve los días
+     * con turnos de personas que ya no tienen un vínculo vigente con la sucursal.
      *
      * @param sucursalId     sucursal consultada
      * @param desde          primer día del rango (inclusive)
      * @param hasta          último día del rango (inclusive)
      * @param estadoTurno    estado exacto a filtrar
+     * @param empleados      alcance de empleados: ACTUALES o PASADOS
      * @param empleadorEmail email del empleador propietario de la sucursal
      * @return fechas ordenadas con agenda no vacía
      */
@@ -193,18 +217,23 @@ public class TurnoController {
             @RequestParam("desde") java.time.LocalDate desde,
             @RequestParam("hasta") java.time.LocalDate hasta,
             @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @RequestParam(value = "empleados", required = false, defaultValue = "ACTUALES")
+            FiltroEmpleadosAgenda empleados,
             @AuthenticationPrincipal String empleadorEmail) {
         return ResponseEntity.ok().body(turnoService.listarDiasConTurnoSucursal(
-                sucursalId, empleadorEmail, desde, hasta, estadoTurno));
+                sucursalId, empleadorEmail, desde, hasta, estadoTurno, empleados));
     }
 
     /**
-     * Agenda de un día junto con los empleados activos que trabajan ese día, para
-     * renderizar una columna por empleado aunque no tenga turnos asignados.
+     * Agenda de un día junto con los empleados que trabajan ese día, para
+     * renderizar una columna por empleado aunque no tenga turnos asignados. Con
+     * el alcance PASADOS las columnas se construyen a partir de los empleados que
+     * ya no pertenecen de forma vigente a la sucursal.
      *
      * @param sucursalId     sucursal consultada
      * @param fecha          día de la agenda
      * @param estadoTurno    estado exacto a filtrar
+     * @param empleados      alcance de empleados: ACTUALES o PASADOS
      * @param empleadorEmail email del empleador propietario de la sucursal
      * @return empleados con columna propia y turnos visibles del día
      */
@@ -214,10 +243,12 @@ public class TurnoController {
             @PathVariable("sucursalId") Integer sucursalId,
             @RequestParam("fecha") java.time.LocalDate fecha,
             @RequestParam("estadoTurno") EstadoTurno estadoTurno,
+            @RequestParam(value = "empleados", required = false, defaultValue = "ACTUALES")
+            FiltroEmpleadosAgenda empleados,
             @AuthenticationPrincipal String empleadorEmail) {
 
         return ResponseEntity.ok().body(turnoService.listarAgendaSucursalDiaEmpleados(
-                sucursalId, empleadorEmail, fecha, estadoTurno));
+                sucursalId, empleadorEmail, fecha, estadoTurno, empleados));
     }
 
 

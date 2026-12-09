@@ -13,23 +13,25 @@ import static org.mockito.Mockito.when;
 import com.gg.turnlook.auth.BloqueoUsuario;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.resenia.ReseniaService;
+import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesService;
-import com.gg.turnlook.features.servicio.Servicio;
+import com.gg.turnlook.features.turno.dto.AgendaSucursalDiaDTO;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** SCRUM-377: el calendario de sucursal solo habilita días con turnos visibles en la agenda. */
+/** SCRUM-377 / SCRUM-390: días de agenda habilitados según empleados actuales o pasados. */
 class TurnoServiceDiasConTurnoSucursalTest {
 
     private static final Integer SUCURSAL_ID = 26;
@@ -72,19 +74,19 @@ class TurnoServiceDiasConTurnoSucursalTest {
                 .thenReturn(Set.of(9));
         when(diasLaborables.empleadosQueTrabajanElDia(SUCURSAL_ID, Set.of(9), DayOfWeek.WEDNESDAY))
                 .thenReturn(Set.of());
-        List<Turno> turnos = List.of(
-                turno(1, martes, EstadoTurno.CONFIRMADO, 9),
-                turno(2, miercoles, EstadoTurno.CONFIRMADO, 9),
-                turno(3, martes, EstadoTurno.CONFIRMADO, 99));
-        when(turnoRepo.findAgendaSucursalPorDia(
+        when(turnoRepo.findTurnosActualesParaDias(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CONFIRMADO)))
-                .thenReturn(turnos);
+                .thenReturn(List.of(
+                        fila(martes, 9),
+                        fila(miercoles, 9),
+                        fila(martes, 99)));
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, miercoles, EstadoTurno.CONFIRMADO);
 
         assertEquals(List.of(martes), fechas);
         verify(turnoRepo, never()).findDiasConTurnoSucursal(any(), any(), any(), any());
+        verify(turnoRepo, never()).findDiasConTurnoSucursalPasados(any(), any(), any(), any());
     }
 
     @Test
@@ -93,10 +95,9 @@ class TurnoServiceDiasConTurnoSucursalTest {
         activos(9);
         when(diasLaborables.empleadosQueTrabajanElDia(SUCURSAL_ID, Set.of(9), DayOfWeek.TUESDAY))
                 .thenReturn(Set.of());
-        List<Turno> turnos = List.of(turno(1, martes, EstadoTurno.CONFIRMADO, 9));
-        when(turnoRepo.findAgendaSucursalPorDia(
+        when(turnoRepo.findTurnosActualesParaDias(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CONFIRMADO)))
-                .thenReturn(turnos);
+                .thenReturn(List.<Object[]>of(fila(martes, 9)));
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, martes, EstadoTurno.CONFIRMADO);
@@ -110,18 +111,85 @@ class TurnoServiceDiasConTurnoSucursalTest {
         activos(9);
         when(diasLaborables.empleadosQueTrabajanElDia(eq(SUCURSAL_ID), anyCollection(), eq(DayOfWeek.TUESDAY)))
                 .thenReturn(Set.of(9));
-        List<Turno> turnos = List.of(turno(1, martes, EstadoTurno.CANCELADO, 9));
-        when(turnoRepo.findAgendaSucursalPorDia(
+        when(turnoRepo.findTurnosActualesParaDias(
                 eq(SUCURSAL_ID), any(), any(), eq(EstadoTurno.CANCELADO)))
-                .thenReturn(turnos);
+                .thenReturn(List.<Object[]>of(fila(martes, 9)));
 
         List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
                 SUCURSAL_ID, EMPLEADOR, martes, martes, EstadoTurno.CANCELADO);
 
         assertEquals(List.of(martes), fechas);
-        verify(turnoRepo).findAgendaSucursalPorDia(
+        verify(turnoRepo).findTurnosActualesParaDias(
                 eq(SUCURSAL_ID), eq(martes.atStartOfDay()), eq(martes.plusDays(1).atStartOfDay()),
                 eq(EstadoTurno.CANCELADO));
+    }
+
+    @Test
+    void losDiasPasadosNoDependenDeEmpleadosActivosNiDeDiasLaborables() {
+        LocalDate martes = LocalDate.of(2026, 12, 1);
+        LocalDate jueves = LocalDate.of(2026, 12, 3);
+        when(turnoRepo.findDiasConTurnoSucursalPasados(
+                eq(SUCURSAL_ID), eq(martes.atStartOfDay()), eq(jueves.plusDays(1).atStartOfDay()),
+                eq(EstadoTurno.REALIZADO)))
+                .thenReturn(List.of(martes, jueves));
+
+        List<LocalDate> fechas = service.listarDiasConTurnoSucursal(
+                SUCURSAL_ID, EMPLEADOR, martes, jueves, EstadoTurno.REALIZADO,
+                FiltroEmpleadosAgenda.PASADOS);
+
+        assertEquals(List.of(martes, jueves), fechas);
+        verify(usuarioRepo, never()).findActivosBySucursalId(any());
+        verify(diasLaborables, never()).empleadosQueTrabajanElDia(any(), any(), any());
+        verify(turnoRepo, never()).findTurnosActualesParaDias(any(), any(), any(), any());
+    }
+
+    @Test
+    void laAgendaPasadaSoloIncluyeColumnasDeEmpleadosConTurnosVisibles() {
+        LocalDate martes = LocalDate.of(2026, 12, 1);
+        List<Turno> turnos = List.of(
+                turno(1, martes, EstadoTurno.REALIZADO, 9),
+                turno(2, martes, EstadoTurno.REALIZADO, 9),
+                turno(3, martes, EstadoTurno.REALIZADO, 10));
+        when(turnoRepo.findAgendaSucursalPorDiaPasados(
+                eq(SUCURSAL_ID), eq(martes.atStartOfDay()), eq(martes.plusDays(1).atStartOfDay()),
+                eq(EstadoTurno.REALIZADO)))
+                .thenReturn(turnos);
+
+        AgendaSucursalDiaDTO agenda = service.listarAgendaSucursalDiaEmpleados(
+                SUCURSAL_ID, EMPLEADOR, martes, EstadoTurno.REALIZADO,
+                FiltroEmpleadosAgenda.PASADOS);
+
+        assertEquals(List.of(9, 10), agenda.getEmpleados().stream()
+                .map(empleado -> empleado.getId()).toList());
+        // El turno 1 y el 2 se superponen para el mismo empleado: la agenda
+        // conserva el más reciente, pero la columna del empleado no se duplica.
+        assertEquals(List.of(2, 3), agenda.getTurnos().stream()
+                .map(turno -> turno.getId()).toList());
+    }
+
+    @Test
+    void laAgendaActualMantieneLasColumnasDeEmpleadosQueTrabajanAunqueNoTenganTurnos() {
+        LocalDate martes = LocalDate.of(2026, 12, 1);
+        List<Turno> turnos = List.of(turno(1, martes, EstadoTurno.CONFIRMADO, 9));
+        activos(9, 10);
+        when(diasLaborables.empleadosQueTrabajanElDia(SUCURSAL_ID, Set.of(9, 10), DayOfWeek.TUESDAY))
+                .thenReturn(Set.of(9));
+        when(turnoRepo.findAgendaSucursalPorDiaActuales(
+                eq(SUCURSAL_ID), eq(martes.atStartOfDay()), eq(martes.plusDays(1).atStartOfDay()),
+                eq(EstadoTurno.CONFIRMADO)))
+                .thenReturn(turnos);
+
+        AgendaSucursalDiaDTO agenda = service.listarAgendaSucursalDiaEmpleados(
+                SUCURSAL_ID, EMPLEADOR, martes, EstadoTurno.CONFIRMADO);
+
+        assertEquals(List.of(9), agenda.getEmpleados().stream()
+                .map(empleado -> empleado.getId()).toList());
+        assertEquals(List.of(1), agenda.getTurnos().stream()
+                .map(turno -> turno.getId()).toList());
+    }
+
+    private Object[] fila(LocalDate fecha, Integer empleadoId) {
+        return new Object[]{fecha.atTime(9, 0), empleadoId};
     }
 
     private void activos(int... ids) {
@@ -146,9 +214,13 @@ class TurnoServiceDiasConTurnoSucursalTest {
         turno.setServicio(servicio);
         Usuario empleado = mock(Usuario.class);
         when(empleado.getId()).thenReturn(empleadoId);
+        when(empleado.getNombre()).thenReturn("Empleado " + empleadoId);
+        when(empleado.getApellido()).thenReturn("Apellido");
         turno.setEmpleado(empleado);
         Usuario cliente = mock(Usuario.class);
         when(cliente.getId()).thenReturn(1);
+        when(cliente.getNombre()).thenReturn("Cliente");
+        when(cliente.getApellido()).thenReturn("Apellido");
         turno.setCliente(cliente);
         return turno;
     }

@@ -273,7 +273,7 @@ chore(deps): actualizar Spring Boot
 
 | Integración | Consideraciones |
 |---|---|
-| **Mercado Pago** | Token por entorno; webhook público (`/pagos/webhook`); validar estado antes de confirmar turno; nunca confiar en el cliente. |
+| **Mercado Pago** | Token por entorno; webhook público (`/pagos/webhook`); el backend consulta el pago antes de confirmar el turno; nunca confiar en el cliente. |
 | **Cloudinary** | Requerido al arrancar (sin credenciales la app no inicia); límites de upload 5 MB / 6 MB request. |
 | **Resend** | Verificación de email y reset de contraseña; no loggear códigos ni tokens. |
 | **WhatsApp gateway** | URL + API key por entorno. |

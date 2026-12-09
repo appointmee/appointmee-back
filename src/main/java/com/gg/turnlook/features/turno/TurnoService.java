@@ -15,7 +15,6 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioService;
 import com.gg.turnlook.features.servicio.dto.ServicioTurnoResponseDTO;
 import com.gg.turnlook.features.notificacion.NotificacionEventosService;
-import com.gg.turnlook.features.payment.PaymentState;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalService;
 import com.gg.turnlook.features.sucursal.cierresexcepcionales.CierreExcepcionalService;
@@ -30,9 +29,6 @@ import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.turno.dto.TurnoDisponibilidadDTO;
 import com.gg.turnlook.features.turno.dto.TurnoMiniDTO;
 import com.gg.turnlook.features.turno.dto.TurnoResponseDTO;
-import com.gg.turnlook.features.turno.event.PagoRechazadoEvent;
-import com.gg.turnlook.features.turno.event.TurnoCanceladoEvent;
-import com.gg.turnlook.features.turno.event.TurnoRealizadoEvent;
 import com.gg.turnlook.features.usuario.FotoPerfilUsuario;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
@@ -48,8 +44,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -81,6 +75,11 @@ public class TurnoService {
     private static final int INTERVALO_MINUTOS = 30;
     // Un turno del cliente bloquea 30 minutos a cada lado de su intervalo.
     private static final int MINUTOS_SEPARACION_CLIENTE = 30;
+    // Los turnos CONFIRMADO del cliente exigen 6 horas o más; PENDIENTE no tiene límite.
+    static final int HORAS_MINIMAS_CANCELACION_CLIENTE = 6;
+    // Estados que el cliente puede cancelar; los cerrados se conservan como histórico.
+    private static final List<EstadoTurno> ESTADOS_CANCELABLES_CLIENTE =
+            List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
     // CANCELADO y PAGO_RECHAZADO liberan la agenda; solo estos estados ocupan al cliente.
     private static final List<EstadoTurno> ESTADOS_BLOQUEANTES_CLIENTE =
             List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
@@ -97,13 +96,6 @@ public class TurnoService {
     private final BloqueoUsuario bloqueoUsuario;
     private final UsuarioRepository usuarioRepository;
 
-    /**
-     * Publicador de eventos de dominio. Arranca con una implementación vacía para que
-     * las pruebas unitarias que construyen el servicio a mano no necesiten un mock;
-     * Spring lo reemplaza por el publicador real al crear el bean.
-     */
-    private ApplicationEventPublisher publicadorEventos = evento -> { };
-
     public TurnoService(TurnoRepository turnoRepo, UsuarioService usuarioService, ServicioService servicioService, SucursalService sucursalService, ReseniaService reseniaService, NotificacionEventosService notificacionEventosService, EmpleadoDiasLaborablesService diasLaborablesService, CierreExcepcionalService cierreExcepcionalService, BloqueoUsuario bloqueoUsuario, UsuarioRepository usuarioRepository) {
         this.turnoRepo = turnoRepo;
         this.usuarioService = usuarioService;
@@ -115,12 +107,6 @@ public class TurnoService {
         this.cierreExcepcionalService = cierreExcepcionalService;
         this.bloqueoUsuario = bloqueoUsuario;
         this.usuarioRepository = usuarioRepository;
-    }
-
-    /** Inyecta el publicador de eventos de dominio en el contexto de la aplicación. */
-    @Autowired
-    public void setPublicadorEventos(ApplicationEventPublisher publicadorEventos) {
-        this.publicadorEventos = publicadorEventos;
     }
 
 
@@ -385,37 +371,81 @@ public class TurnoService {
 
 
     /**
-     * Cancela un turno CONFIRMADO del empleador de la sucursal y notifica a las
-     * partes. No interactúa con pagos: la cancelación no genera reembolsos.
+     * Cancela un turno para el empleador de la sucursal o para el cliente titular.
      *
-     * @param turnoId        turno a cancelar
-     * @param empleadorEmail email del empleador propietario de la sucursal
-     * @throws ForbiddenException si el llamador no es el empleador de la sucursal
-     * @throws ConflictException  si el turno no está CONFIRMADO
+     * <p>El empleador conserva la regla existente: sólo puede cancelar turnos
+     * CONFIRMADO de su sucursal, sin restricción de anticipación. El cliente sólo
+     * puede cancelar sus propios turnos PENDIENTE o CONFIRMADO. Los turnos
+     * PENDIENTE no tienen límite de anticipación; los CONFIRMADO requieren al
+     * menos {@value #HORAS_MINIMAS_CANCELACION_CLIENTE} horas para el inicio. La
+     * validación temporal usa la fecha y hora del servidor. Ambos caminos comparten
+     * la misma transición de estado, persistencia y notificación; no se generan
+     * reembolsos ni movimientos de pago.</p>
+     *
+     * @param turnoId   turno a cancelar
+     * @param userEmail email del empleador propietario o del cliente titular
+     * @throws ForbiddenException si el llamador no es el empleador ni el cliente del turno
+     * @throws ConflictException  si el turno no cumple el estado o la anticipación requeridos
      * @throws NotFoundException  si el turno no existe
      */
     @Transactional
-    public void cancelarTurno(Integer turnoId, String empleadorEmail) {
+    public void cancelarTurno(Integer turnoId, String userEmail) {
 
         Turno turno = listarTurnoPorId(turnoId);
 
-        if (!turno.getServicio().getSucursal().getEmpleador().getEmail()
-                .equals(empleadorEmail)) {
+        String empleadorEmail = turno.getServicio().getSucursal().getEmpleador().getEmail();
+        if (empleadorEmail.equals(userEmail)) {
+            // Regla vigente del empleador: solo CONFIRMADO y sin límite de tiempo.
+            if (turno.getEstado() != EstadoTurno.CONFIRMADO) {
+                throw new ConflictException("El turno no está confirmado");
+            }
+        } else if (turno.getCliente() != null
+                && turno.getCliente().getEmail().equals(userEmail)) {
+            validarCancelacionCliente(turno);
+        } else {
             throw new ForbiddenException("No tenes permisos");
         }
 
-        // Regla vigente: solo CONFIRMADO puede cancelarse aquí; los PENDIENTE vencidos
-        // los rechaza el vencimiento de pago, no esta operación.
-        if (turno.getEstado() != EstadoTurno.CONFIRMADO) {
-            throw new ConflictException("El turno no está confirmado");
+        aplicarCancelacion(turno);
+    }
+
+    /**
+     * Valida las condiciones exclusivas del cliente. Los turnos PENDIENTE pueden
+     * cancelarse sin restricción temporal; los CONFIRMADO exigen al menos seis
+     * horas de anticipación medidas contra el reloj real del servidor.
+     *
+     * @param turno turno del cliente autenticado
+     * @throws ConflictException si el estado no es cancelable o falta anticipación
+     */
+    private void validarCancelacionCliente(Turno turno) {
+        if (!ESTADOS_CANCELABLES_CLIENTE.contains(turno.getEstado())) {
+            throw new ConflictException("El turno no se puede cancelar en su estado actual");
         }
 
+        // La regla de 6 horas sólo aplica a los turnos ya confirmados.
+        if (turno.getEstado() == EstadoTurno.PENDIENTE) {
+            return;
+        }
+
+        if (LocalDateTime.now().plusHours(HORAS_MINIMAS_CANCELACION_CLIENTE)
+                .isAfter(turno.getFechaHora())) {
+            throw new ConflictException(
+                    "No podés cancelar este turno porque faltan menos de 6 horas para su inicio");
+        }
+    }
+
+    /**
+     * Aplica la transición común de cancelación y emite la notificación existente.
+     * La agenda libera el horario porque las consultas excluyen CANCELADO.
+     *
+     * @param turno turno validado que pasa a CANCELADO
+     */
+    private void aplicarCancelacion(Turno turno) {
         turno.setEstado(EstadoTurno.CANCELADO);
         turno.setFechaModificacionEstado(LocalDateTime.now());
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoCancelado(turno);
-        publicadorEventos.publishEvent(new TurnoCanceladoEvent(turnoId));
     }
 
 
@@ -454,7 +484,6 @@ public class TurnoService {
         turnoRepo.save(turno);
 
         notificacionEventosService.turnoFinalizado(turno);
-        publicadorEventos.publishEvent(new TurnoRealizadoEvent(turnoId));
     }
 
 
@@ -463,8 +492,8 @@ public class TurnoService {
      * El conteo parte de la última fecha de cambio de estado, o de la creación si
      * nunca cambió, y dura 10 minutos si el turno es del mismo día local de la
      * reserva y 20 en caso contrario. La consulta previa usa el plazo mínimo; la
-     * actualización condicional revalida plazo, estado y ausencia de pago CAPTURED
-     * para no rechazar un pago acreditado entre lectura y escritura.
+     * actualización condicional revalida plazo y estado para no pisar una confirmación
+     * de pago ocurrida entre lectura y escritura.
      *
      * @return cantidad de turnos efectivamente rechazados en esta ejecución
      */
@@ -486,7 +515,7 @@ public class TurnoService {
             }
             int actualizados = turnoRepo.rechazarPendienteVencidoSiEs(
                     turno.getId(), EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO,
-                    limite, PaymentState.CAPTURED);
+                    limite);
             rechazados += actualizados;
             if (actualizados > 0) {
                 notificacionEventosService.pagoRechazado(
@@ -878,6 +907,32 @@ public class TurnoService {
      */
     public List<java.time.LocalDate> listarDiasConTurnoSucursal(
             Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta, EstadoTurno estadoTurno) {
+        return listarDiasConTurnoSucursal(sucursalId, empleadorEmail, desde, hasta, estadoTurno,
+                FiltroEmpleadosAgenda.ACTUALES);
+    }
+
+    /**
+     * Fechas del rango con agenda de sucursal no vacía para el alcance elegido.
+     * Con {@link FiltroEmpleadosAgenda#ACTUALES} además de los turnos visibles en
+     * el estado dado exige que el empleado asignado siga activo y trabaje ese día
+     * de la semana, para no habilitar fechas cuya agenda saldría vacía. Con
+     * {@link FiltroEmpleadosAgenda#PASADOS} devuelve los días con turnos de
+     * personas que ya no tienen un vínculo vigente con la sucursal, sin depender
+     * de días laborables ni de servicios activos.
+     *
+     * @param sucursalId     sucursal consultada
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @param desde          primer día del rango (inclusive)
+     * @param hasta          último día del rango (inclusive)
+     * @param estadoTurno    estado exacto a filtrar
+     * @param filtroEmpleados empleados actuales o pasados; null equivale a actuales
+     * @return fechas ordenadas de forma ascendente
+     * @throws BadRequestException si falta el rango o el estado, o hasta es anterior a desde
+     * @throws ForbiddenException  si el llamador no es el empleador de la sucursal
+     */
+    public List<java.time.LocalDate> listarDiasConTurnoSucursal(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate desde, java.time.LocalDate hasta,
+            EstadoTurno estadoTurno, FiltroEmpleadosAgenda filtroEmpleados) {
         if (desde == null || hasta == null) throw new BadRequestException("El rango de fechas es obligatorio");
         if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
         if (hasta.isBefore(desde)) throw new BadRequestException("Rango de fechas inválido");
@@ -886,22 +941,28 @@ public class TurnoService {
             throw new ForbiddenException("No tenes permisos");
         }
 
+        java.time.LocalDateTime desdeTs = desde.atStartOfDay();
+        java.time.LocalDateTime hastaTs = hasta.plusDays(1).atStartOfDay();
+        if (filtroEmpleados == FiltroEmpleadosAgenda.PASADOS) {
+            return turnoRepo.findDiasConTurnoSucursalPasados(
+                    sucursalId, desdeTs, hastaTs, estadoTurno);
+        }
+
         // Debe coincidir con lo que la agenda diaria puede mostrar: solo turnos
-        // de empleados activos que trabajan ese día. Si no, el calendario
-        // habilita fechas cuya agenda sale vacía.
+        // de empleados activos que trabajan ese día. La proyección evita cargar
+        // entidades y relaciones; los días laborables se resuelven una sola vez
+        // por día de la semana, no por turno.
         Set<Integer> idsActivos = usuarioRepository.findActivosBySucursalId(sucursalId).stream()
                 .map(Usuario::getId)
                 .collect(Collectors.toSet());
         Map<DayOfWeek, Set<Integer>> trabajanPorDia = new EnumMap<>(DayOfWeek.class);
         Set<java.time.LocalDate> fechasConTurno = new TreeSet<>();
-        List<Turno> turnos = FiltroTurnosSuperpuestos.conservarVisibles(
-                turnoRepo.findAgendaSucursalPorDia(
-                        sucursalId, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), estadoTurno),
-                GRUPO_EMPLEADO);
-        for (Turno turno : turnos) {
-            Integer empleadoId = turno.getEmpleado() == null ? null : turno.getEmpleado().getId();
-            if (empleadoId == null || !idsActivos.contains(empleadoId)) continue;
-            java.time.LocalDate fecha = turno.getFechaHora().toLocalDate();
+        for (Object[] fila : turnoRepo.findTurnosActualesParaDias(
+                sucursalId, desdeTs, hastaTs, estadoTurno)) {
+            java.time.LocalDateTime fechaHora = (java.time.LocalDateTime) fila[0];
+            Integer empleadoId = (Integer) fila[1];
+            if (fechaHora == null || empleadoId == null || !idsActivos.contains(empleadoId)) continue;
+            java.time.LocalDate fecha = fechaHora.toLocalDate();
             DayOfWeek dia = fecha.getDayOfWeek();
             Set<Integer> trabajan = trabajanPorDia.computeIfAbsent(dia,
                     d -> diasLaborablesService.empleadosQueTrabajanElDia(sucursalId, idsActivos, d));
@@ -924,6 +985,32 @@ public class TurnoService {
      */
     public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
             Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno) {
+        return listarAgendaSucursalDiaEmpleados(sucursalId, empleadorEmail, fecha, estadoTurno,
+                FiltroEmpleadosAgenda.ACTUALES);
+    }
+
+    /**
+     * Agenda de un día con una columna por empleado para el alcance elegido.
+     *
+     * <p>Con {@link FiltroEmpleadosAgenda#ACTUALES} las columnas son los empleados
+     * activos de la sucursal que trabajan ese día de la semana, aunque no tengan
+     * turnos. Con {@link FiltroEmpleadosAgenda#PASADOS} las columnas se derivan de
+     * los turnos visibles del día y solo incluyen a quienes ya no tienen un vínculo
+     * vigente con la sucursal: no hay día laborable ni servicio activo que aplicar,
+     * porque se trata de historial y la persona puede haberse desvinculado.</p>
+     *
+     * @param sucursalId     sucursal consultada
+     * @param empleadorEmail email del empleador propietario de la sucursal
+     * @param fecha          día consultado
+     * @param estadoTurno    estado exacto a filtrar
+     * @param filtroEmpleados empleados actuales o pasados; null equivale a actuales
+     * @return empleados con columna propia y turnos visibles del día
+     * @throws BadRequestException si falta la fecha o el estado
+     * @throws ForbiddenException  si el llamador no es el empleador de la sucursal
+     */
+    public AgendaSucursalDiaDTO listarAgendaSucursalDiaEmpleados(
+            Integer sucursalId, String empleadorEmail, java.time.LocalDate fecha, EstadoTurno estadoTurno,
+            FiltroEmpleadosAgenda filtroEmpleados) {
         if (fecha == null) throw new BadRequestException("La fecha es obligatoria");
         if (estadoTurno == null) throw new BadRequestException("El estado es obligatorio");
         Sucursal sucursal = sucursalService.listarSucursalPorId(sucursalId);
@@ -932,8 +1019,40 @@ public class TurnoService {
         }
         java.time.LocalDateTime desde = fecha.atStartOfDay();
         java.time.LocalDateTime hasta = fecha.plusDays(1).atStartOfDay();
+        return agendaSucursalDia(sucursalId, fecha, estadoTurno, filtroEmpleados, desde, hasta);
+    }
+
+    /**
+     * Construye la agenda diaria de la sucursal para el alcance de empleados dado.
+     *
+     * @param sucursalId      sucursal consultada
+     * @param fecha           día consultado
+     * @param estadoTurno     estado exacto a filtrar
+     * @param filtroEmpleados alcance de empleados; null equivale a actuales
+     * @param desde           medianoche del día (inclusive)
+     * @param hasta           medianoche del día siguiente (exclusivo)
+     * @return empleados con columna propia y turnos visibles del día
+     */
+    private AgendaSucursalDiaDTO agendaSucursalDia(
+            Integer sucursalId, java.time.LocalDate fecha, EstadoTurno estadoTurno,
+            FiltroEmpleadosAgenda filtroEmpleados,
+            java.time.LocalDateTime desde, java.time.LocalDateTime hasta) {
+        if (filtroEmpleados == FiltroEmpleadosAgenda.PASADOS) {
+            List<TurnoAgendaDTO> turnos = agendaVisible(
+                    turnoRepo.findAgendaSucursalPorDiaPasados(sucursalId, desde, hasta, estadoTurno),
+                    GRUPO_EMPLEADO);
+            // Una columna por empleado pasado presente en los turnos visibles del
+            // día, sin repetir y conservando el orden en que aparecen.
+            Map<Integer, EmpleadoAgendaDTO> columnas = new LinkedHashMap<>();
+            for (TurnoAgendaDTO turno : turnos) {
+                columnas.computeIfAbsent(turno.getEmpleadoId(), id -> new EmpleadoAgendaDTO(
+                        id, turno.getEmpleadoNombre(), turno.getEmpleadoApellido(), null));
+            }
+            return new AgendaSucursalDiaDTO(new ArrayList<>(columnas.values()), turnos);
+        }
+
         List<TurnoAgendaDTO> turnos = agendaVisible(
-                turnoRepo.findAgendaSucursalPorDia(sucursalId, desde, hasta, estadoTurno),
+                turnoRepo.findAgendaSucursalPorDiaActuales(sucursalId, desde, hasta, estadoTurno),
                 GRUPO_EMPLEADO);
         java.time.DayOfWeek dow = fecha.getDayOfWeek();
         List<Usuario> activos = usuarioRepository.findActivosBySucursalId(sucursalId);
@@ -1040,7 +1159,8 @@ public class TurnoService {
                 sucursal.getTelefono(),
                 sucursal.getCategoria() == null ? null
                         : sucursal.getCategoria().getCategoria().name(),
-                FotoPerfilUsuario.resolver(sucursal.getFotoPerfil()));
+                FotoPerfilUsuario.resolver(sucursal.getFotoPerfil()),
+                sucursal.isPermitePagoEnLocal());
     }
 
 
@@ -1133,7 +1253,6 @@ public class TurnoService {
         // Sólo se avisa cuando el estado cambió: evita duplicados por webhooks repetidos.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
             notificacionEventosService.pagoRechazado(() -> listarTurnoPorId(turnoId));
-            publicadorEventos.publishEvent(new PagoRechazadoEvent(turnoId));
         }
         return estado;
     }
@@ -1148,6 +1267,64 @@ public class TurnoService {
      */
     public EstadoTurno verificarTurnoParaWebhook(Integer turnoId) {
         return estadoDeTurno(turnoId);
+    }
+
+    /**
+     * Confirma un turno pendiente con pago presencial en la sucursal. No inicia
+     * Mercado Pago, no espera webhooks y no registra pagos: solo confirma el turno
+     * si el cliente es el dueño, la sucursal lo permite, el turno sigue PENDIENTE
+     * y su plazo de pago no venció. La actualización es condicional para evitar
+     * carreras con el vencimiento automático.
+     *
+     * @param turnoId      turno a confirmar
+     * @param clienteEmail email del cliente autenticado
+     * @throws ForbiddenException  si el turno pertenece a otro cliente
+     * @throws ConflictException   si la modalidad no está habilitada, el turno no está
+     *                             pendiente o el plazo venció
+     * @throws NotFoundException   si el turno no existe
+     */
+    @Transactional
+    public void confirmarPagoEnLocal(Integer turnoId, String clienteEmail) {
+        Turno turno = listarTurnoPorId(turnoId);
+
+        if (!turno.getCliente().getEmail().equals(clienteEmail)) {
+            throw new ForbiddenException("No tenes permisos");
+        }
+
+        Sucursal sucursal = turno.getServicio().getSucursal();
+        if (sucursal == null || !sucursal.isPermitePagoEnLocal()) {
+            throw new ConflictException("Esta sucursal no permite confirmar turnos con pago en el local");
+        }
+
+        if (turno.getEstado() != EstadoTurno.PENDIENTE) {
+            throw new ConflictException("Solo se pueden confirmar en el local turnos pendientes");
+        }
+
+        int minutos = PlazoPagoTurno.minutos(turno.getFechaHora(), turno.getFechaReserva());
+        LocalDateTime limite = PlazoPagoTurno.ahora().minusMinutes(minutos);
+        LocalDateTime inicio = turno.getFechaModificacionEstado() != null
+                ? turno.getFechaModificacionEstado() : turno.getFechaReserva();
+        if (inicio == null || !inicio.isAfter(limite)) {
+            throw new ConflictException("El turno venció y ya no puede confirmarse con pago en el local");
+        }
+
+        int actualizados = turnoRepo.confirmarPendienteNoVencidoSiEs(
+                turnoId, EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO, limite);
+        EstadoTurno estado = estadoDeTurno(turnoId);
+
+        if (actualizados > 0 && (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO)) {
+            notificacionEventosService.pagoAprobado(() -> listarTurnoPorId(turnoId));
+            return;
+        }
+
+        // Si no actualizó, releer el estado para responder de forma segura.
+        if (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO) {
+            return; // ya confirmado por otra operación concurrente
+        }
+        if (estado == EstadoTurno.PENDIENTE) {
+            throw new ConflictException("El turno venció y ya no puede confirmarse con pago en el local");
+        }
+        throw new ConflictException("Solo se pueden confirmar en el local turnos pendientes");
     }
 
     /**

@@ -55,4 +55,7 @@ public class SucursalResponseDTO {
      private Double longitud;
      private String googlePlaceId;
 
+     /** Indica si la sucursal permite confirmar turnos con pago presencial. */
+     private boolean permitePagoEnLocal;
+
 }

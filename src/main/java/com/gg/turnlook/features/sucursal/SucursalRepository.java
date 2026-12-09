@@ -615,24 +615,6 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Integer> {
     List<Sucursal> findSucursalesDondeEsEmpleado(@Param("email") String email);
 
     /**
-     * Ids de todas las sucursales vinculadas al usuario, incluidas las
-     * inactivas: el historial de pagos debe seguir consultable aunque la
-     * sucursal se haya dado de baja. PagoApiService la usa para no cargar
-     * sucursales completas y comprobar pertenencia una por una.
-     *
-     * @param email email del usuario
-     * @return ids de sus sucursales como empleador o empleado
-     */
-    @Query("""
-                SELECT s.id FROM Sucursal s
-                WHERE s.empleador.email = :email
-                    OR EXISTS (
-                        SELECT 1 FROM s.empleados e WHERE e.email = :email
-                    )
-            """)
-    List<Integer> findIdsSucursalesDelUsuario(@Param("email") String email);
-
-    /**
      * Variante para validaciones de permisos: trae el empleador en la misma
      * consulta, de modo que comparar su email no dispare un lazy load.
      *

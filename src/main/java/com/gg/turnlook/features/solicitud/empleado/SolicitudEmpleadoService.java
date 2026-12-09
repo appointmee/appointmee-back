@@ -246,7 +246,8 @@ public class SolicitudEmpleadoService {
                 puntuacionDe(puntuaciones.get(s.getId())),
                 cantidadDe(puntuaciones.get(s.getId())),
                 DiasSemanaUtil.aNombres(s.getDiasApertura()),
-                s.getLatitud(), s.getLongitud());
+                s.getLatitud(), s.getLongitud(),
+                s.isPermitePagoEnLocal());
 
         solicitudDTO.setSucursal(sucursal);
 
