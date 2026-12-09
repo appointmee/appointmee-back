@@ -75,7 +75,7 @@ public class TurnoService {
     private static final int INTERVALO_MINUTOS = 30;
     // Un turno del cliente bloquea 30 minutos a cada lado de su intervalo.
     private static final int MINUTOS_SEPARACION_CLIENTE = 30;
-    // El cliente puede cancelar con 6 horas o más de anticipación; menos se rechaza.
+    // Los turnos CONFIRMADO del cliente exigen 6 horas o más; PENDIENTE no tiene límite.
     static final int HORAS_MINIMAS_CANCELACION_CLIENTE = 6;
     // Estados que el cliente puede cancelar; los cerrados se conservan como histórico.
     private static final List<EstadoTurno> ESTADOS_CANCELABLES_CLIENTE =
@@ -375,7 +375,8 @@ public class TurnoService {
      *
      * <p>El empleador conserva la regla existente: sólo puede cancelar turnos
      * CONFIRMADO de su sucursal, sin restricción de anticipación. El cliente sólo
-     * puede cancelar sus propios turnos PENDIENTE o CONFIRMADO cuando faltan al
+     * puede cancelar sus propios turnos PENDIENTE o CONFIRMADO. Los turnos
+     * PENDIENTE no tienen límite de anticipación; los CONFIRMADO requieren al
      * menos {@value #HORAS_MINIMAS_CANCELACION_CLIENTE} horas para el inicio. La
      * validación temporal usa la fecha y hora del servidor. Ambos caminos comparten
      * la misma transición de estado, persistencia y notificación; no se generan
@@ -409,8 +410,9 @@ public class TurnoService {
     }
 
     /**
-     * Valida las condiciones exclusivas del cliente: estado abierto y al menos
-     * seis horas de anticipación medidas contra el reloj real del servidor.
+     * Valida las condiciones exclusivas del cliente. Los turnos PENDIENTE pueden
+     * cancelarse sin restricción temporal; los CONFIRMADO exigen al menos seis
+     * horas de anticipación medidas contra el reloj real del servidor.
      *
      * @param turno turno del cliente autenticado
      * @throws ConflictException si el estado no es cancelable o falta anticipación
@@ -418,6 +420,11 @@ public class TurnoService {
     private void validarCancelacionCliente(Turno turno) {
         if (!ESTADOS_CANCELABLES_CLIENTE.contains(turno.getEstado())) {
             throw new ConflictException("El turno no se puede cancelar en su estado actual");
+        }
+
+        // La regla de 6 horas sólo aplica a los turnos ya confirmados.
+        if (turno.getEstado() == EstadoTurno.PENDIENTE) {
+            return;
         }
 
         if (LocalDateTime.now().plusHours(HORAS_MINIMAS_CANCELACION_CLIENTE)

@@ -96,8 +96,9 @@ public class TurnoController {
     /**
      * Cancela un turno del usuario autenticado. El empleador conserva la regla
      * existente (sólo CONFIRMADO de su sucursal); el cliente sólo puede cancelar
-     * sus propios turnos PENDIENTE o CONFIRMADO con al menos 6 horas de
-     * anticipación. El servicio distingue ambos casos y comparte el mismo efecto.
+     * sus propios turnos PENDIENTE sin límite de anticipación y sus turnos
+     * CONFIRMADO con al menos 6 horas. El servicio distingue ambos casos y
+     * comparte el mismo efecto.
      *
      * @param turnoId   turno a cancelar
      * @param userEmail email del empleador o del cliente que solicita la cancelación
