@@ -94,19 +94,22 @@ public class TurnoController {
 
 
     /**
-     * Cancela un turno CONFIRMADO del empleador autenticado: otros estados y
-     * turnos de sucursales ajenas se rechazan.
+     * Cancela un turno del usuario autenticado. El empleador conserva la regla
+     * existente (sólo CONFIRMADO de su sucursal); el cliente sólo puede cancelar
+     * sus propios turnos PENDIENTE sin límite de anticipación y sus turnos
+     * CONFIRMADO con al menos 6 horas. El servicio distingue ambos casos y
+     * comparte el mismo efecto.
      *
-     * @param turnoId        turno a cancelar
-     * @param empleadorEmail email del empleador que solicita la cancelación
+     * @param turnoId   turno a cancelar
+     * @param userEmail email del empleador o del cliente que solicita la cancelación
      * @return confirmación de la cancelación
      */
-    @PreAuthorize("hasRole('EMPLEADOR')")
+    @PreAuthorize("hasAnyRole('EMPLEADOR','CLIENTE')")
     @DeleteMapping("/cancelar/{turnoId}")
     public ResponseEntity<?> cancelarTurno(@PathVariable("turnoId") Integer turnoId,
-                                           @AuthenticationPrincipal String empleadorEmail) {
+                                           @AuthenticationPrincipal String userEmail) {
 
-        turnoService.cancelarTurno(turnoId, empleadorEmail);
+        turnoService.cancelarTurno(turnoId, userEmail);
         return ResponseEntity.ok().body("Se cancel├│ el turno correctamente");
     }
 
