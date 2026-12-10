@@ -50,7 +50,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 "http://localhost:8080",
                 "https://appointmee-front.vercel.app",
                 "https://appointmee-front-production.up.railway.app",
-                "https://appointmee-vcs2.onrender.com");
+                "https://appointmee-vcs2.onrender.com",
+                "https://appointmee.duckdns.org");
     }
 
     /**
