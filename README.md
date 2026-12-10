@@ -4,7 +4,7 @@
 
 **API REST para la gestión de turnos, sucursales, servicios y equipos de trabajo.**
 
-[Aplicación web](https://appointmee-front-production.up.railway.app) · [Repositorio frontend](https://github.com/appointmee/appointmee-front)
+[Aplicación web](https://appointmee.duckdns.org) · [Repositorio frontend](https://github.com/appointmee/appointmee-front)
 
 ---
 
