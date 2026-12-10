@@ -1,173 +1,239 @@
-<div align="center">
+# 🐝 AppointMee — Backend
 
-# AppointMee · Backend
+![Java](https://img.shields.io/badge/Java-21-E76F00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.0.5-6DB33F?logo=springboot&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
-**API para gestionar sucursales, servicios y reservas de turnos.**
+**API REST para la gestión de turnos, sucursales, servicios y equipos de trabajo.**
 
-Construido con Java 21 y Spring Boot. Incluye autenticación JWT, persistencia con PostgreSQL e integración de pagos con Mercado Pago.
-
-</div>
+[Aplicación web](https://appointmee-front-production.up.railway.app) · [Repositorio frontend](https://github.com/appointmee/appointmee-front)
 
 ---
 
-## Contenido
+## 📌 Sobre el proyecto
 
-- [Qué incluye](#qué-incluye)
-- [Tecnologías](#tecnologías)
-- [Arquitectura](#arquitectura)
-- [Requisitos](#requisitos)
-- [Ejecución local](#ejecución-local)
-- [Docker](#docker)
-- [API y documentación](#api-y-documentación)
-- [Configuración](#configuración)
-- [Pruebas](#pruebas)
-- [Seguridad](#seguridad)
-- [Equipo](#equipo)
+AppointMee conecta a clientes con establecimientos de distintos rubros. Permite descubrir servicios, consultar disponibilidad y reservar turnos, mientras que los establecimientos pueden administrar sus sucursales, empleados y agendas desde una única plataforma.
 
-## Qué incluye
+Este repositorio contiene la lógica de negocio, la seguridad, la persistencia y las integraciones externas del sistema. Fue desarrollado como Trabajo Final Integrador de la Tecnicatura Universitaria en Programación de la UTN, Facultad Regional Mar del Plata.
 
-La API concentra la lógica de negocio de AppointMee y organiza sus recursos por dominios: usuarios y roles, sucursales, servicios, turnos, solicitudes, reseñas, imágenes y pagos.
+---
 
-| Dominio | Capacidades principales |
-|---|---|
-| Usuarios | Registro, inicio de sesión, perfil y administración de cuentas |
-| Sucursales | Búsqueda, filtros, gestión, empleados, imágenes y reseñas |
-| Servicios | Consulta y administración de servicios por sucursal |
-| Turnos | Disponibilidad, creación, consulta, cancelación y finalización |
-| Solicitudes | Solicitudes de empleador y empleado, aprobación y rechazo |
-| Pagos | Integración con Mercado Pago y recepción de webhooks |
+## 🚀 Funcionalidades principales
 
-> El acceso y los permisos efectivos dependen de la configuración de seguridad y del rol del usuario.
+- **Usuarios:** registro, verificación de correo, autenticación, recuperación de contraseña y gestión de perfiles.
+- **Sucursales:** altas, modificaciones, bajas lógicas, categorías, ubicación, imágenes y recomendaciones personalizadas.
+- **Servicios y empleados:** precios, duración, invitaciones laborales, asignación a servicios y días de trabajo.
+- **Turnos:** disponibilidad dinámica, reservas, cancelaciones y agendas diarias, incluido el historial de empleados desvinculados.
+- **Pagos:** checkout con Mercado Pago, actualización de estados por webhook y opción de pago presencial.
+- **Reseñas:** puntuaciones y comentarios de clientes sobre turnos realizados.
+- **Comunicación:** chat asociado a turnos y notificaciones en tiempo real.
+- **Estadísticas:** indicadores de actividad, demanda y cancelaciones para empleadores y administradores.
 
-## Tecnologías
+### Roles de usuario
 
-- **Java 21** · **Spring Boot 4.0.5**
-- Spring Web MVC, Spring Security y Spring Data JPA
-- **PostgreSQL** como base de datos principal; H2 también figura como dependencia
-- JWT con JJWT
-- Mercado Pago Java SDK
-- Springdoc OpenAPI / Swagger UI
-- Maven y Docker
+| Rol | Responsabilidad |
+| --- | --- |
+| `CLIENTE` | Buscar servicios, reservar turnos, pagar y reseñar. |
+| `EMPLEADO` | Consultar y gestionar turnos asignados. |
+| `EMPLEADOR` | Administrar sucursales, servicios, personal y agendas. |
+| `ADMINISTRADOR` | Gestionar usuarios, sucursales y solicitudes de empleador. |
 
-## Arquitectura
+---
 
-El código sigue una organización por responsabilidades: **Controllers → Services → Repositories**, con DTOs para las entradas y respuestas, modelos de dominio, configuración de seguridad y manejo global de excepciones.
+## 🛠️ Tecnologías
+
+| Tecnología | Uso |
+| --- | --- |
+| Java 21 y Spring Boot 4.0.5 | API REST y lógica de negocio. |
+| Spring Security, JWT y BCrypt | Autenticación, permisos y contraseñas. |
+| Spring Data JPA y Hibernate | Persistencia y consultas. |
+| PostgreSQL / Supabase | Base de datos relacional. |
+| WebSocket y STOMP | Chat y notificaciones. |
+| Redis y Web Push | Tiempo real distribuido y push configurables. |
+| Mercado Pago SDK | Procesamiento de pagos online. |
+| Cloudinary | Almacenamiento de imágenes. |
+| Resend y gateway de WhatsApp | Correos y códigos de verificación. |
+| Springdoc y Actuator | Documentación de API y observabilidad. |
+| Maven, Docker, JUnit y H2 | Construcción, despliegue y pruebas. |
+
+---
+
+## 🏗️ Arquitectura
+
+El backend se organiza por funcionalidades (*package by feature*). Cada módulo reúne sus controladores, servicios, repositorios, entidades y DTOs según corresponda.
 
 ```text
-src/main/java/com/gg/turnlook/Backend/
-├── Controllers/   # Endpoints HTTP
-├── DTO/           # Contratos de entrada y salida
-├── Model/         # Entidades de dominio
-├── Repository/    # Persistencia con Spring Data JPA
-├── Service/       # Lógica de negocio
-├── Security/      # JWT y carga de usuario
-├── config/        # Configuración de Spring Security
-├── Enum/          # Roles, categorías y estados
-└── Excepciones/   # Errores y respuesta global
+src/main/java/com/gg/turnlook/
+├── auth/                 # JWT, sesiones y recuperación
+├── common/               # DTOs, utilidades y excepciones
+├── config/               # Seguridad y configuración
+├── features/
+│   ├── chat/
+│   ├── estadisticas/
+│   ├── imagen/
+│   ├── notificacion/
+│   ├── observabilidad/
+│   ├── pago/
+│   ├── resenia/
+│   ├── servicio/
+│   ├── solicitud/
+│   ├── sucursal/
+│   ├── turno/
+│   ├── usuario/
+│   └── verificacion/
+└── web/
 ```
 
-## Requisitos
+El frontend se comunica mediante HTTP/JSON y WebSocket. Los controladores delegan las reglas de negocio a los servicios, que acceden a PostgreSQL mediante repositorios JPA.
 
-- JDK **21**
-- PostgreSQL accesible desde el entorno
-- Docker (opcional)
-- Credenciales de Mercado Pago para habilitar operaciones de pago
+### Reglas de negocio destacadas
 
-## Ejecución local
+- Disponibilidad para los próximos **70 días**, considerando duración del servicio, horarios, asignaciones, días laborables y cierres excepcionales.
+- Prevención de solapamientos de profesionales y separación mínima de **30 minutos** entre turnos pendientes o confirmados de un cliente.
+- Un empleado no puede tener el mismo día laborable asignado en distintas sucursales. Los nuevos cierres excepcionales cancelan las reservas activas afectadas.
+- Los turnos pendientes vencen a los **10 minutos** si son para el mismo día, o a los **20 minutos** en caso contrario.
+- El cliente puede cancelar turnos pendientes o confirmados (estos últimos con al menos seis horas de anticipación). No se generan reembolsos automáticos.
+- Una reseña por turno realizado; el historial se conserva ante bajas de servicios y empleados.
+- Chat limitado al cliente y profesional del turno, disponible hasta tres días después de su finalización; se cierra si el turno se cancela o su pago es rechazado.
 
-1. Cloná el repositorio y entrá al proyecto:
+Los estados de turno son `PENDIENTE`, `CONFIRMADO`, `REALIZADO`, `CANCELADO` y `PAGO_RECHAZADO`. Un pago online aprobado tardíamente puede confirmar un turno previamente rechazado, según la transición implementada.
 
-   ```bash
-   git clone https://github.com/gonnnzaDev/AppointMee.git
-   cd AppointMee
-   ```
+---
 
-2. Configurá las variables de entorno requeridas (ver [Configuración](#configuración)). La aplicación espera que PostgreSQL ya esté creado y que el esquema sea compatible: Hibernate está configurado con `ddl-auto=validate`.
+## ⚙️ Instalación local
 
-3. Iniciá el servidor:
+### 1. Requisitos
 
-   ```bash
-   ./mvnw spring-boot:run
-   ```
+- Git y JDK 21.
+- PostgreSQL con el esquema de AppointMee (local o Supabase de desarrollo).
+- Credenciales de Mercado Pago, Cloudinary, Resend y gateway de WhatsApp.
+- Docker opcional. Maven Wrapper está incluido en el repositorio.
 
-La aplicación escucha en el puerto **8080** por defecto, salvo configuración externa.
-
-## Docker
-
-El `Dockerfile` compila el proyecto con Maven sobre JDK 21 y ejecuta el JAR sobre un runtime Java 21. Construí la imagen desde la raíz:
+### 2. Clonar el repositorio
 
 ```bash
-docker build -t appointmee-backend .
+git clone https://github.com/appointmee/appointmee-back.git
+cd appointmee-back
 ```
 
-Al ejecutar el contenedor, proporcioná las variables de entorno descritas abajo y publicá el puerto 8080 según tu entorno. La base PostgreSQL debe ser alcanzable desde el contenedor.
+### 3. Preparar la base de datos
 
-## API y documentación
+Hibernate utiliza `spring.jpa.hibernate.ddl-auto=validate`: **una base vacía no es suficiente para iniciar la aplicación**.
 
-Springdoc está incluido en el proyecto. Con la aplicación en marcha, revisá:
+Restaurá un esquema de desarrollo compatible, incluidos los catálogos de roles y categorías. Los scripts de [src/main/resources/db](src/main/resources/db/) son actualizaciones incrementales, no un instalador completo desde cero. Aplicá solamente las que falten y respetá sus dependencias (por ejemplo, `auth_tokens.sql` antes de `email_verificacion.sql`).
 
-- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
-- Especificación OpenAPI: `http://localhost:8080/v3/api-docs`
+> **Importante:** `SCRUM-389-revertir-pagos-nuevos.sql` elimina tablas e historial del modelo anterior de pagos centralizados. No lo ejecutes sin revisar su propósito y contar con un respaldo. `scrum391_pago_en_sucursal.sql` agrega la opción de pago presencial.
 
-Los controladores se encuentran en `src/main/java/com/gg/turnlook/Backend/Controllers`. La API implementa rutas agrupadas bajo `/usuarios`, `/sucursales`, `/servicios`, `/turnos`, `/solicitudes-empleado`, `/solicitudes-empleador` y `/pagos`.
+### 4. Configurar las variables de entorno
 
-## Configuración
+Definí las siguientes variables en tu terminal, IDE o configuración de ejecución, utilizando credenciales propias de desarrollo. Se leen desde [application.properties](src/main/resources/application.properties).
 
-`src/main/resources/application.properties` referencia estas variables; no guardes valores reales en el repositorio:
+| Variable | Descripción |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | URL JDBC de PostgreSQL. |
+| `SPRING_DATASOURCE_USERNAME` | Usuario de la base. |
+| `SPRING_DATASOURCE_PASSWORD` | Contraseña de la base. |
+| `JWT_SECRET` | Secreto aleatorio de firma, de al menos 32 bytes. |
+| `MP_ACCESS_TOKEN` | Access token de Mercado Pago. |
+| `CLOUDINARY_CLOUD_NAME` | Nombre del cloud. |
+| `CLOUDINARY_API_KEY` | API key de Cloudinary. |
+| `CLOUDINARY_API_SECRET` | API secret de Cloudinary. |
+| `RESEND_API_KEY` | API key de Resend. |
+| `RESEND_FROM` | Remitente autorizado. |
+| `WHATSAPP_GATEWAY_URL` | URL del gateway. |
+| `WHATSAPP_GATEWAY_API_KEY` | Credencial del gateway. |
 
-| Variable | Uso |
-|---|---|
-| `SPRING_DATASOURCE_URL` | URL JDBC de PostgreSQL |
-| `SPRING_DATASOURCE_USERNAME` | Usuario de base de datos |
-| `SPRING_DATASOURCE_PASSWORD` | Contraseña de base de datos |
-| `MP_ACCESS_TOKEN` | Credencial privada de Mercado Pago |
-| `JWT_SECRET` | Clave para firmar tokens JWT |
-| `CLOUDINARY_CLOUD_NAME` | Nombre del cloud de Cloudinary |
-| `CLOUDINARY_API_KEY` | API key de Cloudinary |
-| `CLOUDINARY_API_SECRET` | API secret de Cloudinary |
-| `RESEND_API_KEY` | Credencial del proveedor de correo |
-| `RESEND_FROM` | Remitente del correo |
-
-Ejemplo de formato local (reemplazá los valores por credenciales propias):
+Ejemplo de formato en Linux/macOS (reemplazá los valores de ejemplo y completá todas las variables de la tabla):
 
 ```bash
-export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/appointmee
-export SPRING_DATASOURCE_USERNAME=postgres
-export SPRING_DATASOURCE_PASSWORD=<tu-clave-local>
-export MP_ACCESS_TOKEN=<tu-token-de-prueba>
-export JWT_SECRET=<clave-segura-local>
+export SPRING_DATASOURCE_URL='jdbc:postgresql://localhost:5432/appointmee'
+export SPRING_DATASOURCE_USERNAME='postgres'
+export SPRING_DATASOURCE_PASSWORD='TU_CONTRASENA'
+export AUTH_PASSWORD_RESET_URL='http://localhost:4200/reset-password'
 ```
 
-No reutilices credenciales de producción para desarrollo. Las cuentas de prueba deben crearse en un entorno controlado; no se publican contraseñas de cuentas en este README.
+En Windows (PowerShell), usá `$env:NOMBRE_VARIABLE = 'valor'` para cada variable. Cloudinary se valida al iniciar. No guardes credenciales reales en Git.
 
+Redis y Web Push están deshabilitados por defecto para la configuración de tiempo real. Si necesitás habilitarlos, consultá [la guía de tiempo real](docs/tiempo-real-productivo.md) y las propiedades `REALTIME_REDIS_ENABLED`, `REDIS_URL`, `WEBPUSH_ENABLED`, `WEBPUSH_SUBJECT`, `WEBPUSH_PUBLIC_KEY` y `WEBPUSH_PRIVATE_KEY`.
 
-### Base de datos e imagenes
+### 5. Iniciar el servidor
 
-Hibernate esta configurado con ddl-auto=validate, por lo que el esquema debe ser compatible antes de iniciar. Ejecuta una sola vez los scripts de src/main/resources/db/ (incluyendo imagenes_cloudinary.sql) sobre PostgreSQL. Cloudinary es el unico proveedor de imagenes: define CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET antes de arrancar; sin ellas la aplicacion no inicia.
+**Linux / macOS:**
 
-## Pruebas
+```bash
+./mvnw spring-boot:run
+```
 
-Ejecutá la suite Maven con:
+**Windows (PowerShell):**
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+- API local: [http://localhost:8080](http://localhost:8080)
+- Frontend local: [http://localhost:4200](http://localhost:4200) (iniciar el [repositorio frontend](https://github.com/appointmee/appointmee-front) por separado).
+
+Para probar Mercado Pago de punta a punta, configurá una URL HTTPS pública de tu entorno de prueba en `MercadoPagoSdkGateway.java`: la URL de webhook actual apunta al backend desplegado. No envíes eventos de prueba a producción. El pago presencial confirma la reserva sin registrar un cobro online.
+
+---
+
+## 📡 API y documentación
+
+- Swagger UI: [localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)
+- OpenAPI: [localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+
+### Endpoints representativos
+
+| Método | Ruta |
+| --- | --- |
+| `POST` | `/auth/login` |
+| `POST` | `/auth/register` |
+| `POST` | `/auth/refresh` |
+| `GET` | `/usuarios/me` |
+| `GET` | `/sucursales/recomendaciones` |
+| `GET` | `/turnos/disponibilidad/empleado/{empleadoId}/servicio/{servicioId}` |
+| `POST` | `/turnos/registrar` |
+| `POST` | `/pagos/{turnoId}` |
+| `POST` | `/pagos/webhook` |
+| `POST` | `/turnos/{turnoId}/confirmar-pago-local` |
+| `GET` | `/conversaciones` |
+| `GET` | `/notificaciones` |
+
+Los recursos protegidos requieren `Authorization: Bearer <access_token>` y los permisos correspondientes. WebSocket utiliza `/ws` con JWT en el frame STOMP `CONNECT`.
+
+---
+
+## 🧪 Pruebas y despliegue
 
 ```bash
 ./mvnw test
+./mvnw clean package
 ```
 
-El Dockerfile omite las pruebas durante el empaquetado de imagen (`-DskipTests`); en CI conviene ejecutar `./mvnw test` como paso separado antes de construir/publicar.
+La suite incluye pruebas de autenticación, permisos, turnos, pagos, agendas, reseñas y chat, con H2 y servicios simulados en distintos escenarios. En Windows, reemplazá `./mvnw` por `.\mvnw.cmd` en PowerShell.
 
-## Seguridad
+### Docker
 
-- Protegé las credenciales de base de datos, Mercado Pago y JWT mediante el gestor de secretos del entorno de despliegue.
-- Usá una clave JWT fuerte y exclusiva por ambiente.
-- Habilitá HTTPS en cualquier entorno accesible públicamente.
-- Restringí los orígenes CORS y permisos según los dominios reales de la aplicación.
-- Rotá de inmediato cualquier credencial que haya sido compartida o comprometida.
+```bash
+docker build -t appointmee-back .
+docker run --rm -p 8080:8080 --env-file /ruta/privada/appointmee.env appointmee-back
+```
 
-## Equipo
+El archivo de entorno debe estar fuera del repositorio. La base debe ser accesible desde el contenedor. Para desplegar en otro dominio, revisá CORS, orígenes WebSocket, webhook de Mercado Pago y URL de recuperación; usá HTTPS/WSS.
 
-- **Backend:** Giovanni Morro Bai
-- **Frontend:** Gonzalo Leonel Lopez
+### Recursos adicionales
+
+- [Autenticación](AUTH.md) y [verificación de correo](EMAIL-VERIFICACION.md).
+- [Infraestructura de tiempo real](docs/tiempo-real-productivo.md).
+- [Colección Postman](postman/Appointme-Auth.postman_collection.json) y [prueba de carga k6](load-tests/realtime.js).
+
+Parte de la documentación corresponde a etapas anteriores; ante diferencias, prevalece el código vigente.
 
 ---
 
-**AppointMee** · Proyecto final de Programación III · Universidad Tecnológica Nacional
+## 👨‍💻 Equipo de desarrollo
+
+- [Giovanni Morro Bai](https://github.com/giovannimb1)
+- [Gonzalo Leonel López](https://github.com/gonnnza)
+
+**Universidad Tecnológica Nacional — Facultad Regional Mar del Plata**
+
+Tecnicatura Universitaria en Programación · Trabajo Final Integrador · 2026
