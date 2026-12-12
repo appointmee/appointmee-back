@@ -26,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificacionService {
 
-    public static final int TAMANO_DEFECTO = 20;
-    public static final int TAMANO_MAXIMO = 50;
+    public static final int TAMANO_MAXIMO = 10;
+    public static final int TAMANO_DEFECTO = TAMANO_MAXIMO;
 
     private static final int LONGITUD_TITULO = 120;
     private static final int LONGITUD_MENSAJE = 500;

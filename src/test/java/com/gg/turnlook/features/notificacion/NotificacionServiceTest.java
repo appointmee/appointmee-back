@@ -46,16 +46,16 @@ class NotificacionServiceTest {
     void listaConElEmailAutenticadoNormalizadoYElContadorDeLaBase() {
         when(notificacionRepository.listarPorUsuario(eq("ana@example.com"), eq(null), eq(null), any()))
                 .thenReturn(new PageImpl<>(
-                        List.of(notificacion(1, "Turno confirmado")), Pageable.ofSize(20), 1));
+                        List.of(notificacion(1, "Turno confirmado")), Pageable.ofSize(10), 1));
         when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(2L);
 
-        PaginaNotificacionesDTO pagina = service.listar(" Ana@Example.com ", null, 0, 20);
+        PaginaNotificacionesDTO pagina = service.listar(" Ana@Example.com ", null, 0, 10);
 
         assertEquals(1, pagina.getContenido().size());
         assertEquals("Turno confirmado", pagina.getContenido().getFirst().getTitulo());
         assertEquals(2, pagina.getNoLeidas());
         assertEquals(0, pagina.getPagina());
-        assertEquals(20, pagina.getTamano());
+        assertEquals(10, pagina.getTamano());
         assertEquals(1, pagina.getTotalElementos());
         assertEquals(1, pagina.getTotalPaginas());
         verify(notificacionRepository)
@@ -66,9 +66,9 @@ class NotificacionServiceTest {
     @Test
     void propagaElFiltroDeEstadoDeLecturaAlRepositorio() {
         when(notificacionRepository.listarPorUsuario(anyString(), eq(null), eq(true), any()))
-                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(10), 0));
 
-        service.listar("ana@example.com", true, 0, 20);
+        service.listar("ana@example.com", true, 0, 10);
 
         verify(notificacionRepository)
                 .listarPorUsuario(eq("ana@example.com"), eq(null), eq(true), any());
@@ -79,13 +79,13 @@ class NotificacionServiceTest {
     @Test
     void combinaElFiltroDeTipoConElDeEstadoSinPerderResultados() {
         when(notificacionRepository.listarPorUsuario(
-                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(20)))
-                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(10)))
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(10), 0));
 
-        service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 20);
+        service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10);
 
         verify(notificacionRepository).listarPorUsuario(
-                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(20));
+                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(10));
     }
 
     @Test

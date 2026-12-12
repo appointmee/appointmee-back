@@ -28,7 +28,7 @@ public class NotificacionController {
             @RequestParam(name = "tipo", required = false) TipoNotificacion tipo,
             @RequestParam(name = "leida", required = false) Boolean leida,
             @RequestParam(name = "pagina", defaultValue = "0") int pagina,
-            @RequestParam(name = "tamano", defaultValue = "20") int tamano) {
+            @RequestParam(name = "tamano", defaultValue = "" + NotificacionService.TAMANO_DEFECTO) int tamano) {
 
         return ResponseEntity.ok(notificacionService.listar(email, tipo, leida, pagina, tamano));
     }

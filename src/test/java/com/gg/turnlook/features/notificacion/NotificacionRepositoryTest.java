@@ -5,14 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.gg.turnlook.config.JacksonConfig;
+import com.gg.turnlook.features.notificacion.dto.NotificacionDTO;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,11 +25,13 @@ import org.springframework.data.domain.Pageable;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
+@Import({NotificacionService.class, JacksonConfig.class})
 class NotificacionRepositoryTest {
 
     @Autowired private NotificacionRepository repository;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private EntityManager entityManager;
+    @Autowired private NotificacionService service;
 
     private static final Pageable ORDEN = PageRequest.of(0, 10);
 
@@ -107,6 +113,36 @@ class NotificacionRepositoryTest {
                 .map(Notificacion::getTitulo).toList());
         assertEquals(List.of("Vieja"), segunda.getContent().stream()
                 .map(Notificacion::getTitulo).toList());
+    }
+
+    @Test
+    void paginaDiezPorCategoriaYUsuarioConOrdenEstable() {
+        Usuario ana = guardarUsuario("ana@example.com");
+        Usuario beto = guardarUsuario("beto@example.com");
+        LocalDateTime fecha = LocalDateTime.of(2026, 11, 1, 10, 0);
+        for (int i = 0; i < 12; i++) {
+            guardarNotificacion(ana, "Turno " + i, fecha.plusMinutes(i / 3),
+                    TipoNotificacion.TURNOS, i % 2 == 0);
+            guardarNotificacion(beto, "Turno ajeno " + i, fecha.plusDays(1),
+                    TipoNotificacion.TURNOS, false);
+        }
+        guardarNotificacion(ana, "Solicitud", fecha.plusDays(2), TipoNotificacion.SOLICITUDES, false);
+        entityManager.clear();
+
+        var primera = service.listar(ana.getEmail(), TipoNotificacion.TURNOS, null, 0, 50);
+        var segunda = service.listar(ana.getEmail(), TipoNotificacion.TURNOS, null, 1, 50);
+        assertEquals(10, primera.getTamano());
+        assertEquals(2, primera.getTotalPaginas());
+        assertEquals(12, primera.getTotalElementos());
+        assertEquals(IntStream.iterate(11, i -> i - 1).limit(10).mapToObj(i -> "Turno " + i).toList(),
+                primera.getContenido().stream().map(NotificacionDTO::getTitulo).toList());
+        assertEquals(List.of("Turno 1", "Turno 0"),
+                segunda.getContenido().stream().map(NotificacionDTO::getTitulo).toList());
+        assertFalse(segunda.getContenido().getFirst().isLeida());
+        assertTrue(segunda.getContenido().getLast().isLeida());
+        assertEquals(7, primera.getNoLeidas());
+        assertEquals("Solicitud", service.listar(ana.getEmail(), null, 0, 10).getContenido().getFirst().getTitulo());
+        assertTrue(service.listar(ana.getEmail(), TipoNotificacion.RESENAS, null, 0, 10).getContenido().isEmpty());
     }
 
     @Test

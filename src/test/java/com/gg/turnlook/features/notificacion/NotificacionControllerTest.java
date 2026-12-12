@@ -54,6 +54,7 @@ class NotificacionControllerTest {
                         1, 5, 6, 2, 3));
 
         mockMvc.perform(get("/notificaciones")
+                        .param("email", "beto@example.com")
                         .param("leida", "false")
                         .param("pagina", "1")
                         .param("tamano", "5"))
@@ -75,28 +76,28 @@ class NotificacionControllerTest {
 
     @Test
     void aplicaLosValoresPorDefectoDePaginacion() throws Exception {
-        when(service.listar("ana@example.com", null, null, 0, 20))
-                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 20, 0, 0, 0));
+        when(service.listar("ana@example.com", null, null, 0, 10))
+                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 10, 0, 0, 0));
 
         mockMvc.perform(get("/notificaciones"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pagina").value(0))
-                .andExpect(jsonPath("$.tamano").value(20));
+                .andExpect(jsonPath("$.tamano").value(10));
 
-        verify(service).listar("ana@example.com", null, null, 0, 20);
+        verify(service).listar("ana@example.com", null, null, 0, 10);
     }
 
     @Test
     void combinaElFiltroDeTipoConElDeEstadoDeLectura() throws Exception {
-        when(service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 20))
-                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 20, 0, 0, 0));
+        when(service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10))
+                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 10, 0, 0, 0));
 
         mockMvc.perform(get("/notificaciones")
                         .param("tipo", "TURNOS")
                         .param("leida", "false"))
                 .andExpect(status().isOk());
 
-        verify(service).listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 20);
+        verify(service).listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10);
     }
 
     @Test
