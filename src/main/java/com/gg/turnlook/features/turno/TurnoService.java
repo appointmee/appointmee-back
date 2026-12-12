@@ -710,7 +710,7 @@ public class TurnoService {
                 cliente, empleado, servicio, resenia,
                 datosSucursal(sucursal), e.isActivo(),
                 sucursalService.empleadoPertenece(sucursal.getId(), e.getId()),
-                sucursal.isActivo());
+                sucursal.isActivo(), c.getEmail().equals(userEmail));
     }
 
 

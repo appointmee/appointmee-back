@@ -252,6 +252,23 @@ class NotificacionPersistenciaJpaTest {
     }
 
     @Test
+    void empleadorTitularPuedeReseniarDesdeElDetalleDeSuSucursal() {
+        Turno turno = new Turno(LocalDateTime.now().minusDays(1), datos.empleador(),
+                datos.empleado(), datos.servicio());
+        turno.setEstado(EstadoTurno.REALIZADO);
+        Integer id = turnoRepository.save(turno).getId();
+        assertTrue(turnoService.verDetalleTurnoPorSucursal(id, datos.empleador().getEmail())
+                .isEsClientePropietario());
+        assertFalse(turnoService.verDetalleTurnoPorSucursal(id, datos.empleado().getEmail())
+                .isEsClientePropietario());
+        ReseniaCrearDTO resenia = new ReseniaCrearDTO();
+        resenia.setPuntuacion(4);
+        turnoService.reseniarTurno(id, resenia, datos.empleador().getEmail());
+        assertEquals(4, turnoService.verDetalleTurnoPorSucursal(id, datos.empleador().getEmail())
+                .getResenia().getPuntuacion());
+    }
+
+    @Test
     void solicitudPuedeNotificarAUnUsuarioNuevoEnLaMismaTransaccion() {
         Usuario nuevo = new TransactionTemplate(transactionManager).execute(status -> {
             Usuario usuario = nuevoUsuario("Nuevo", UUID.randomUUID().toString());

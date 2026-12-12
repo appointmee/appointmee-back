@@ -40,5 +40,6 @@ public class TurnoResponseDTO {
     private boolean empleadoPerteneceASucursal;
     /** Estado actual de la sucursal del turno. */
     private boolean sucursalActiva;
+    private boolean esClientePropietario;
 
 }
