@@ -18,26 +18,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Reglas de negocio de las notificaciones in-app.
- *
- * <p>Las lecturas se hacen siempre con el email del usuario autenticado.
- * La creación es interna: la invocan los módulos que generan eventos
- * (turnos, pagos, etc.), nunca el cliente a través de un endpoint público.</p>
  */
 @Service
 @RequiredArgsConstructor
 public class NotificacionService {
 
-    /** Tamaño de página cuando el parámetro del cliente no es válido. */
     public static final int TAMANO_DEFECTO = 20;
-    /** Tope de tamaño de página, aunque el cliente solicite más. */
     public static final int TAMANO_MAXIMO = 50;
 
-    // Límites de texto: deben coincidir con las longitudes de las columnas de la entidad.
     private static final int LONGITUD_TITULO = 120;
     private static final int LONGITUD_MENSAJE = 500;
 
@@ -46,30 +37,10 @@ public class NotificacionService {
     private final RealtimeOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
 
-    /**
-     * Devuelve una página de notificaciones propias filtrada sólo por estado.
-     *
-     * @param email email del principal autenticado
-     * @param leida filtro de lectura; {@code null} no filtra
-     * @param pagina número de página, negativo se interpreta como cero
-     * @param tamano tamaño solicitado, normalizado por {@link #tamanoValido(int)}
-     * @return página con el contador de no leídas del usuario
-     */
     public PaginaNotificacionesDTO listar(String email, Boolean leida, int pagina, int tamano) {
         return listar(email, null, leida, pagina, tamano);
     }
 
-    /**
-     * Devuelve una página de notificaciones propias. Los filtros por tipo y por
-     * estado se combinan: {@code null} en cualquiera significa "sin filtro".
-     *
-     * @param email email del principal autenticado
-     * @param tipo filtro de categoría; {@code null} no filtra
-     * @param leida filtro de lectura; {@code null} no filtra
-     * @param pagina número de página, negativo se interpreta como cero
-     * @param tamano tamaño solicitado, normalizado por {@link #tamanoValido(int)}
-     * @return página con el contador de no leídas del usuario
-     */
     @Transactional(readOnly = true)
     public PaginaNotificacionesDTO listar(String email, TipoNotificacion tipo, Boolean leida,
                                           int pagina, int tamano) {
@@ -88,15 +59,6 @@ public class NotificacionService {
                 notificacionRepository.contarNoLeidas(autenticado));
     }
 
-    /**
-     * Marca como leída una notificación propia. Es idempotente: marcar dos veces
-     * la misma notificación no es un error. Una notificación de otra cuenta se
-     * reporta como no encontrada para no revelar su existencia.
-     *
-     * @param email email del principal autenticado
-     * @param id identificador de la notificación propia
-     * @return contador de no leídas actualizado
-     */
     @Transactional
     public ContadorNoLeidasDTO marcarLeida(String email, Integer id) {
         String autenticado = emailAutenticado(email);
@@ -116,13 +78,6 @@ public class NotificacionService {
         return new ContadorNoLeidasDTO(notificacionRepository.contarNoLeidas(autenticado));
     }
 
-    /**
-     * Marca como leídas todas las notificaciones propias, opcionalmente de un tipo.
-     *
-     * @param email email del principal autenticado
-     * @param tipo filtro de categoría; {@code null} incluye todas
-     * @return contador de no leídas actualizado
-     */
     @Transactional
     public ContadorNoLeidasDTO marcarTodasLeidas(String email, TipoNotificacion tipo) {
         String autenticado = emailAutenticado(email);
@@ -130,113 +85,45 @@ public class NotificacionService {
         return new ContadorNoLeidasDTO(notificacionRepository.contarNoLeidas(autenticado));
     }
 
-    /**
-     * Marca como leídas las notificaciones de mensajes de una conversación y devuelve
-     * el contador actualizado. Es el puente entre la marca de lectura del chat y el
-     * centro de notificaciones (US-CHAT-05 / US-NOT-04).
-     *
-     * @param email email del principal autenticado
-     * @param conversacionId conversación que el usuario acaba de abrir
-     * @return contador de no leídas actualizado
-     */
-    @Transactional
-    public ContadorNoLeidasDTO marcarLeidasDeConversacion(String email, Integer conversacionId) {
-        String autenticado = emailAutenticado(email);
-        if (conversacionId == null || conversacionId <= 0) {
-            throw new BadRequestException("El identificador de la conversación no es válido");
-        }
-        notificacionRepository.marcarLeidasDeConversacion(
-                autenticado, TipoNotificacion.MENSAJE,
-                TipoDestinoNotificacion.CONVERSACION, conversacionId);
-        return new ContadorNoLeidasDTO(notificacionRepository.contarNoLeidas(autenticado));
-    }
-
-    /**
-     * Contador de no leídas del usuario autenticado, calculado en la base.
-     *
-     * @param email email del principal autenticado
-     * @return cantidad de notificaciones propias sin leer
-     */
     @Transactional(readOnly = true)
     public ContadorNoLeidasDTO contarNoLeidas(String email) {
         return new ContadorNoLeidasDTO(
                 notificacionRepository.contarNoLeidas(emailAutenticado(email)));
     }
 
-    /**
-     * Crea una notificación buscando al destinatario por email (uso interno).
-     *
-     * @param email email del destinatario; se normaliza a minúsculas
-     * @param tipo categoría de la notificación
-     * @param titulo texto breve de la notificación
-     * @param mensaje texto descriptivo de la notificación
-     * @return notificación creada y difundida al canal del usuario
-     */
-    @Transactional
-    public NotificacionDTO registrar(String email, TipoNotificacion tipo,
-                                     String titulo, String mensaje) {
-        return registrar(email, tipo, titulo, mensaje, null, null, null);
-    }
-
-    /**
-     * Crea una notificación con destino concreto buscando al destinatario por email.
-     *
-     * @param email email del destinatario activo
-     * @param tipo categoría de la notificación
-     * @param titulo texto breve de la notificación
-     * @param mensaje texto descriptivo de la notificación
-     * @param destinoTipo entidad a abrir; {@code null} si no hay navegación asociada
-     * @param destinoId id de esa entidad, obligatorio si hay destinoTipo
-     * @param sucursalId sucursal necesaria para armar la ruta, si corresponde
-     * @return notificación creada y difundida al canal del usuario
-     */
     @Transactional
     public NotificacionDTO registrar(String email, TipoNotificacion tipo,
                                      String titulo, String mensaje,
                                      TipoDestinoNotificacion destinoTipo, Integer destinoId,
                                      Integer sucursalId) {
+        return registrarSiNoExiste(email, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, null);
+    }
+
+    /**
+     * Crea la notificación sólo si no existe ya una con la misma clave para el destinatario.
+     * Esto evita duplicados ante webhooks repetidos o reintentos.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public NotificacionDTO registrarSiNoExiste(String email, TipoNotificacion tipo,
+                                               String titulo, String mensaje,
+                                               TipoDestinoNotificacion destinoTipo, Integer destinoId,
+                                               Integer sucursalId, String claveEvento) {
         String destinatario = emailDestino(email);
+        if (claveEvento != null && !claveEvento.isBlank()
+                && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, claveEvento)) {
+            return null;
+        }
+
         Usuario usuario = usuarioRepository.findByEmailAndActivoTrue(destinatario)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
-        return registrar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId);
+        return registrar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, claveEvento);
     }
 
-    /**
-     * Crea una notificación para un usuario ya resuelto (uso interno).
-     *
-     * @param usuario destinatario persistido
-     * @param tipo categoría de la notificación
-     * @param titulo texto breve de la notificación
-     * @param mensaje texto descriptivo de la notificación
-     * @return notificación creada y difundida al canal del usuario
-     */
-    @Transactional
-    public NotificacionDTO registrar(Usuario usuario, TipoNotificacion tipo,
-                                     String titulo, String mensaje) {
-        return registrar(usuario, tipo, titulo, mensaje, null, null, null);
-    }
-
-    /**
-     * Crea una notificación para un usuario ya resuelto con destino concreto.
-     *
-     * <p>Se ejecuta en su propia transacción: la generación ante eventos es secundaria
-     * y un fallo aquí no debe marcar como rollback-only la operación de negocio que la
-     * disparó (por ejemplo, un webhook de pago o el envío de un mensaje).</p>
-     *
-     * @param usuario destinatario persistido
-     * @param tipo categoría de la notificación
-     * @param titulo texto breve de la notificación
-     * @param mensaje texto descriptivo de la notificación
-     * @param destinoTipo entidad a abrir; {@code null} si no hay navegación asociada
-     * @param destinoId id de esa entidad, obligatorio si hay destinoTipo
-     * @param sucursalId sucursal necesaria para armar la ruta, si corresponde
-     * @return notificación creada y difundida al canal del usuario
-     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificacionDTO registrar(Usuario usuario, TipoNotificacion tipo,
                                      String titulo, String mensaje,
                                      TipoDestinoNotificacion destinoTipo, Integer destinoId,
-                                     Integer sucursalId) {
+                                     Integer sucursalId, String claveEvento) {
         validar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId);
 
         Notificacion notificacion = new Notificacion();
@@ -248,21 +135,13 @@ public class NotificacionService {
         notificacion.setDestinoTipo(destinoTipo);
         notificacion.setDestinoId(destinoId);
         notificacion.setSucursalId(sucursalId != null && sucursalId > 0 ? sucursalId : null);
+        notificacion.setClaveEvento(claveEvento);
 
         NotificacionDTO creada = aDTO(notificacionRepository.save(notificacion));
         publicar(usuario.getEmail(), creada);
         return creada;
     }
 
-    /**
-     * Difunde la notificación recién creada por STOMP al canal privado del usuario.
-     * Si hay transacción activa, espera al commit para no avisar de un cambio que
-     * después se revierte. El broker resuelve el canal por el Principal autenticado,
-     * sin exponer el email en el destino STOMP.
-     *
-     * @param email email del destinatario
-     * @param notificacion notificación recién creada
-     */
     private void publicar(String email, NotificacionDTO notificacion) {
         if (email == null || email.isBlank()) {
             return;
@@ -278,12 +157,6 @@ public class NotificacionService {
         }
     }
 
-    /**
-     * Convierte la entidad a DTO, evitando exponer la relación con el usuario dueño.
-     *
-     * @param notificacion entidad persistida
-     * @return representación pública con destino y contador de lectura
-     */
     private NotificacionDTO aDTO(Notificacion notificacion) {
         return new NotificacionDTO(
                 notificacion.getId(),
@@ -297,17 +170,6 @@ public class NotificacionService {
                 notificacion.getSucursalId());
     }
 
-    /**
-     * Valida los datos obligatorios y las longitudes antes de persistir. La coherencia
-     * destinoTipo/destinoId se comprueba aquí para no guardar notificaciones no navegables.
-     *
-     * @param usuario destinatario, debe estar persistido
-     * @param tipo categoría obligatoria
-     * @param titulo texto obligatorio, de hasta 120 caracteres
-     * @param mensaje texto obligatorio, de hasta 500 caracteres
-     * @param destinoTipo entidad a abrir, opcional
-     * @param destinoId id de la entidad, obligatorio si hay destinoTipo
-     */
     private void validar(Usuario usuario, TipoNotificacion tipo, String titulo, String mensaje,
                          TipoDestinoNotificacion destinoTipo, Integer destinoId) {
         if (usuario == null || usuario.getId() == null) {
@@ -336,13 +198,6 @@ public class NotificacionService {
         }
     }
 
-    /**
-     * Normaliza el tamaño de página: valores no positivos usan el defecto y los excesivos
-     * se recortan al máximo permitido.
-     *
-     * @param tamano tamaño solicitado por el cliente
-     * @return tamaño efectivo de la página
-     */
     private int tamanoValido(int tamano) {
         if (tamano <= 0) {
             return TAMANO_DEFECTO;
@@ -350,13 +205,6 @@ public class NotificacionService {
         return Math.min(tamano, TAMANO_MAXIMO);
     }
 
-    /**
-     * Valida y normaliza el email del principal; las lecturas siempre quedan acotadas
-     * al usuario autenticado.
-     *
-     * @param email email recibido del principal JWT
-     * @return email normalizado
-     */
     private String emailAutenticado(String email) {
         if (email == null || email.isBlank()) {
             throw new UnauthorizedException("No autenticado");
@@ -364,12 +212,6 @@ public class NotificacionService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    /**
-     * Valida y normaliza el email del destinatario interno, distinto del autenticado.
-     *
-     * @param email email del usuario al que se va a notificar
-     * @return email normalizado
-     */
     private String emailDestino(String email) {
         if (email == null || email.isBlank()) {
             throw new BadRequestException("El email del destinatario es obligatorio");
