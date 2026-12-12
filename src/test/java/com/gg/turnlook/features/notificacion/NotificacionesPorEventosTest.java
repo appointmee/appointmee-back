@@ -2,6 +2,7 @@ package com.gg.turnlook.features.notificacion;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -111,16 +112,16 @@ class NotificacionesPorEventosTest {
         when(turnoRepo.findByIdConDetalles(41)).thenReturn(Optional.of(turno));
 
         assertEquals(EstadoTurno.CONFIRMADO, service.setearPagoAprobado(41));
-        verify(eventos).turnoCambioEstado(any(Turno.class), eq(null));
+        verify(eventos).turnoCambioEstado(any(Turno.class), eq(null), eq(EstadoTurno.CONFIRMADO));
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO))).thenReturn(0);
         when(turnoRepo.findEstadoById(41)).thenReturn(Optional.of(EstadoTurno.CONFIRMADO));
         service.setearPagoAprobado(41);
-        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(null));
+        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(null), eq(EstadoTurno.CONFIRMADO));
     }
 
     @Test
-    void solicitudAprobadaSePersisteAunqueLaNotificacionFalle() {
+    void aprobarSolicitudPropagaUnFalloDePersistenciaDeLaNotificacion() {
         SolicitudEmpleadorRepository repo = mock(SolicitudEmpleadorRepository.class);
         UsuarioService usuarioService = mock(UsuarioService.class);
         RolService rolService = mock(RolService.class);
@@ -134,9 +135,9 @@ class NotificacionesPorEventosTest {
         when(repo.findById(9)).thenReturn(Optional.of(solicitud));
         when(rolService.listarPorRol(ERol.EMPLEADOR)).thenReturn(new Rol());
         doThrow(new RuntimeException("fallo")).when(notificacionService)
-                .registrarSiNoExiste(anyString(), any(), anyString(), anyString(), any(), any(), any(), anyString());
+                .registrarSiNoExiste(any(Usuario.class), any(), anyString(), anyString(), any(), any(), any(), anyString());
 
-        assertDoesNotThrow(() -> service.aprobarSolicitud(9));
+        assertThrows(RuntimeException.class, () -> service.aprobarSolicitud(9));
 
         assertEquals(EstadoSolicitud.APROBADA, solicitud.getEstado());
         verify(repo).save(solicitud);

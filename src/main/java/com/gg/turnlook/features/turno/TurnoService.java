@@ -518,8 +518,8 @@ public class TurnoService {
                     limite);
             rechazados += actualizados;
             if (actualizados > 0) {
-                Turno actualizado = listarTurnoPorId(turno.getId());
-                notificacionEventosService.turnoCambioEstado(actualizado, EstadoTurno.PENDIENTE);
+                notificacionEventosService.turnoCambioEstado(
+                        turno, EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO);
             }
         }
         return rechazados;
@@ -1179,7 +1179,7 @@ public class TurnoService {
 
     /**
      * Guarda una reseña única del cliente en un turno ya realizado y avisa al
-     * empleado asignado. El evento de notificación no revierte la reseña si falla.
+     * empleado asignado y al empleador de la sucursal.
      *
      * @param turnoId      turno realizado que se reseña
      * @param reseniaDto   puntuación y comentario
@@ -1188,6 +1188,7 @@ public class TurnoService {
      * @throws ConflictException  si el turno no está REALIZADO o ya fue reseñado
      * @throws NotFoundException  si el turno no existe
      */
+    @Transactional
     public void reseniarTurno(Integer turnoId, ReseniaCrearDTO reseniaDto,
                               String clienteEmail) {
 
@@ -1232,7 +1233,7 @@ public class TurnoService {
                 || estado == EstadoTurno.REALIZADO)) {
             Turno actualizado = listarTurnoPorId(turnoId);
             // El origen efectivo puede ser PENDIENTE o PAGO_RECHAZADO; notificamos el estado confirmado persistido.
-            notificacionEventosService.turnoCambioEstado(actualizado, null);
+            notificacionEventosService.turnoCambioEstado(actualizado, null, EstadoTurno.CONFIRMADO);
         }
         return estado;
     }
@@ -1252,10 +1253,11 @@ public class TurnoService {
                 List.of(EstadoTurno.PENDIENTE), EstadoTurno.PAGO_RECHAZADO);
         EstadoTurno estado = estadoDeTurno(turnoId);
 
-                // Solo se avisa cuando el estado cambi?: evita duplicados por webhooks repetidos.
+        // Solo se avisa cuando el estado cambió.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
             Turno actualizado = listarTurnoPorId(turnoId);
-            notificacionEventosService.turnoCambioEstado(actualizado, EstadoTurno.PENDIENTE);
+            notificacionEventosService.turnoCambioEstado(
+                    actualizado, EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO);
         }
         return estado;
     }
@@ -1316,8 +1318,8 @@ public class TurnoService {
         EstadoTurno estado = estadoDeTurno(turnoId);
 
         if (actualizados > 0 && (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO)) {
-            Turno actualizado = listarTurnoPorId(turnoId);
-            notificacionEventosService.turnoCambioEstado(actualizado, null);
+            notificacionEventosService.turnoCambioEstado(
+                    turno, EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
             return;
         }
 

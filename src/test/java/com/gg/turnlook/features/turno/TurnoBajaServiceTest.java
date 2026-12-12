@@ -153,16 +153,13 @@ class TurnoBajaServiceTest {
     }
 
     @Test
-    void unFalloAlNotificarNoRevierteLaCancelacion() {
+    void unFalloAlNotificarSePropagaParaRevertirLaCancelacion() {
         Turno turno = turno(1, EstadoTurno.PENDIENTE);
         when(turnoRepo.findCancelablesPorEmpleado(eq(9), anyCollection()))
                 .thenReturn(List.of(turno));
         doThrow(new RuntimeException("WS caido")).when(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
 
-        int cancelados = service.cancelarPorBajaEmpleado(9);
-
-        assertEquals(1, cancelados);
-        assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
+        assertThrows(RuntimeException.class, () -> service.cancelarPorBajaEmpleado(9));
         verify(turnoRepo).save(turno);
     }
 

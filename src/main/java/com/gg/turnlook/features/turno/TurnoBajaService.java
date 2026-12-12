@@ -5,8 +5,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,8 +17,6 @@ public class TurnoBajaService {
 
     static final List<EstadoTurno> ESTADOS_CANCELABLES =
             List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
-
-    private static final Logger log = LoggerFactory.getLogger(TurnoBajaService.class);
 
     private final TurnoRepository turnoRepo;
     private final NotificacionEventosService notificacionEventosService;
@@ -64,18 +60,10 @@ public class TurnoBajaService {
             turno.setEstado(EstadoTurno.CANCELADO);
             turno.setFechaModificacionEstado(ahora);
             turnoRepo.save(turno);
-            notificar(turno, estadoAnterior);
+            notificacionEventosService.turnoCambioEstado(turno, estadoAnterior);
             cancelados++;
         }
         return cancelados;
     }
 
-    private void notificar(Turno turno, EstadoTurno estadoAnterior) {
-        try {
-            notificacionEventosService.turnoCambioEstado(turno, estadoAnterior);
-        } catch (Exception ex) {
-            log.warn("No se pudo notificar la cancelación del turno {}. La baja continúa. Causa: {}",
-                    turno.getId(), ex.getClass().getSimpleName());
-        }
-    }
 }

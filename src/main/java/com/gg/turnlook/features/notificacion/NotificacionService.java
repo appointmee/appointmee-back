@@ -8,6 +8,7 @@ import com.gg.turnlook.features.notificacion.dto.NotificacionDTO;
 import com.gg.turnlook.features.notificacion.dto.PaginaNotificacionesDTO;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
+import java.time.LocalDateTime;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -16,7 +17,6 @@ import org.springframework.data.domain.Pageable;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -91,7 +91,7 @@ public class NotificacionService {
                 notificacionRepository.contarNoLeidas(emailAutenticado(email)));
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public NotificacionDTO registrar(String email, TipoNotificacion tipo,
                                      String titulo, String mensaje,
                                      TipoDestinoNotificacion destinoTipo, Integer destinoId,
@@ -100,54 +100,42 @@ public class NotificacionService {
         validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
         Usuario usuario = usuarioRepository.findByEmailAndActivoTrue(destinatario)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
-        return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, null);
+        return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId);
     }
 
     /**
-     * Crea la notificaci?n s?lo si no existe ya una con la misma clave para el destinatario.
-     * Esto evita duplicados ante webhooks repetidos o reintentos.
+     * Guarda el aviso en la misma transacción que el cambio de negocio.
+     * El índice por destinatario y evento resuelve los reintentos concurrentes en el INSERT.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public NotificacionDTO registrarSiNoExiste(String email, TipoNotificacion tipo,
+    @Transactional
+    public NotificacionDTO registrarSiNoExiste(Usuario usuario, TipoNotificacion tipo,
                                                String titulo, String mensaje,
                                                TipoDestinoNotificacion destinoTipo, Integer destinoId,
                                                Integer sucursalId, String claveEvento) {
-        String destinatario = emailDestino(email);
-        String clave = (claveEvento == null || claveEvento.isBlank()) ? null : claveEvento.trim();
-        validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
-        if (clave != null
-                && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, clave)) {
+        validar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId);
+        if (claveEvento == null || claveEvento.isBlank()) {
+            throw new BadRequestException("La clave del evento es obligatoria");
+        }
+        String clave = claveEvento.trim();
+        int insertadas = notificacionRepository.insertarSiNoExiste(usuario.getId(), tipo.name(),
+                titulo.trim(), mensaje.trim(), LocalDateTime.now(),
+                destinoTipo == null ? null : destinoTipo.name(), destinoId,
+                sucursalId != null && sucursalId > 0 ? sucursalId : null, clave);
+        Notificacion persistida = notificacionRepository.findByUsuarioIdAndClaveEvento(usuario.getId(), clave)
+                .orElseThrow(() -> new IllegalStateException("No se pudo recuperar el aviso del evento " + clave));
+        if (insertadas == 0) {
             return null;
         }
 
-        Usuario usuario = usuarioRepository.findByEmailAndActivoTrue(destinatario)
-                .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
-        try {
-            return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, clave);
-        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
-            // Carrera entre existsBy y save, o webhook/reintento simult?neo: la notificaci?n ya existe.
-            if (clave != null
-                    && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, clave)) {
-                return null;
-            }
-            throw ex;
-        }
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public NotificacionDTO registrar(Usuario usuario, TipoNotificacion tipo,
-                                     String titulo, String mensaje,
-                                     TipoDestinoNotificacion destinoTipo, Integer destinoId,
-                                     Integer sucursalId, String claveEvento) {
-        validar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId);
-        return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId,
-                (claveEvento == null || claveEvento.isBlank()) ? null : claveEvento.trim());
+        NotificacionDTO creada = aDTO(persistida);
+        publicar(usuario.getEmail(), creada);
+        return creada;
     }
 
     private NotificacionDTO guardar(Usuario usuario, TipoNotificacion tipo,
                                     String titulo, String mensaje,
                                     TipoDestinoNotificacion destinoTipo, Integer destinoId,
-                                    Integer sucursalId, String claveEvento) {
+                                    Integer sucursalId) {
         Notificacion notificacion = new Notificacion();
         notificacion.setUsuario(usuario);
         notificacion.setTipo(tipo);
@@ -157,7 +145,6 @@ public class NotificacionService {
         notificacion.setDestinoTipo(destinoTipo);
         notificacion.setDestinoId(destinoId);
         notificacion.setSucursalId(sucursalId != null && sucursalId > 0 ? sucursalId : null);
-        notificacion.setClaveEvento(claveEvento);
 
         NotificacionDTO creada = aDTO(notificacionRepository.save(notificacion));
         publicar(usuario.getEmail(), creada);
@@ -195,7 +182,7 @@ public class NotificacionService {
     private void validar(Usuario usuario, TipoNotificacion tipo, String titulo, String mensaje,
                          TipoDestinoNotificacion destinoTipo, Integer destinoId) {
         if (usuario == null || usuario.getId() == null) {
-            throw new BadRequestException("La notificaci?n debe pertenecer a un usuario");
+            throw new BadRequestException("La notificación debe pertenecer a un usuario");
         }
         validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
     }
@@ -203,17 +190,17 @@ public class NotificacionService {
     private void validarDatos(TipoNotificacion tipo, String titulo, String mensaje,
                               TipoDestinoNotificacion destinoTipo, Integer destinoId) {
         if (tipo == null) {
-            throw new BadRequestException("El tipo de notificaci?n es obligatorio");
+            throw new BadRequestException("El tipo de notificación es obligatorio");
         }
         if (titulo == null || titulo.isBlank()) {
-            throw new BadRequestException("El t?tulo de la notificaci?n es obligatorio");
+            throw new BadRequestException("El título de la notificación es obligatorio");
         }
         if (titulo.trim().length() > LONGITUD_TITULO) {
             throw new BadRequestException(
-                    "El t?tulo no puede superar los " + LONGITUD_TITULO + " caracteres");
+                    "El título no puede superar los " + LONGITUD_TITULO + " caracteres");
         }
         if (mensaje == null || mensaje.isBlank()) {
-            throw new BadRequestException("El mensaje de la notificaci?n es obligatorio");
+            throw new BadRequestException("El mensaje de la notificación es obligatorio");
         }
         if (mensaje.trim().length() > LONGITUD_MENSAJE) {
             throw new BadRequestException(
@@ -221,7 +208,7 @@ public class NotificacionService {
         }
         if (destinoTipo != null && (destinoId == null || destinoId <= 0)) {
             throw new BadRequestException(
-                    "El destino de la notificaci?n requiere un identificador v?lido");
+                    "El destino de la notificación requiere un identificador válido");
         }
     }
 

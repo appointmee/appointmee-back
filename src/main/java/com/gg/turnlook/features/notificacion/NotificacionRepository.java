@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.notificacion;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -49,4 +50,25 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
     int marcarTodasLeidas(@Param("email") String email, @Param("tipo") TipoNotificacion tipo);
 
     boolean existsByUsuarioEmailAndClaveEvento(String email, String claveEvento);
+
+    Optional<Notificacion> findByUsuarioIdAndClaveEvento(Integer usuarioId, String claveEvento);
+
+    @Modifying
+    @Query(value = """
+            insert into notificaciones
+                (usuario_id, tipo, titulo, mensaje, fecha_creacion, leida,
+                 destino_tipo, destino_id, sucursal_id, clave_evento)
+            values (:usuarioId, :tipo, :titulo, :mensaje, :fecha, false,
+                    :destinoTipo, :destinoId, :sucursalId, :claveEvento)
+            on conflict do nothing
+            """, nativeQuery = true)
+    int insertarSiNoExiste(@Param("usuarioId") Integer usuarioId,
+                          @Param("tipo") String tipo,
+                          @Param("titulo") String titulo,
+                          @Param("mensaje") String mensaje,
+                          @Param("fecha") LocalDateTime fecha,
+                          @Param("destinoTipo") String destinoTipo,
+                          @Param("destinoId") Integer destinoId,
+                          @Param("sucursalId") Integer sucursalId,
+                          @Param("claveEvento") String claveEvento);
 }

@@ -2,12 +2,11 @@ package com.gg.turnlook.features.notificacion;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -131,7 +130,9 @@ class NotificacionEventosServiceTest {
         turno.setEstado(EstadoTurno.PAGO_RECHAZADO);
         service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE);
         service.reseniaPublicada(turno);
-        service.solicitudEnviada(new SolicitudEmpleador("Motivo", cliente));
+        SolicitudEmpleador solicitud = new SolicitudEmpleador("Motivo", cliente);
+        solicitud.setId(12);
+        service.solicitudEnviada(solicitud);
 
         assertTrue(registros().stream().allMatch(r ->
                 !r.titulo().contains("@") && !r.mensaje().contains("@")
@@ -140,28 +141,28 @@ class NotificacionEventosServiceTest {
     }
 
     @Test
-    void falloAlNotificarNoInterrumpeADemasDestinatarios() {
+    void falloDePersistenciaSePropagaParaRevertirElCambioCompleto() {
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario empleado = usuario(2, "empleado@example.com");
         doThrow(new RuntimeException("fallo")).when(notificacionService)
-                .registrarSiNoExiste(eq("cliente@example.com"), any(), anyString(), anyString(), any(), any(), any(), anyString());
+                .registrarSiNoExiste(eq(cliente), any(), anyString(), anyString(), any(), any(), any(), anyString());
 
-        assertDoesNotThrow(() -> { Turno x = turno(cliente, empleado, null); x.setEstado(EstadoTurno.CONFIRMADO); service.turnoCambioEstado(x, EstadoTurno.PENDIENTE); });
+        Turno turno = turno(cliente, empleado, null);
+        turno.setEstado(EstadoTurno.CONFIRMADO);
+        assertThrows(RuntimeException.class, () -> service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE));
 
-        assertEquals(List.of("cliente@example.com", "empleado@example.com"),
+        assertEquals(List.of("cliente@example.com"),
                 registros().stream().map(Registro::email).toList());
     }
 
     @Test
-    void fallosDeDatosNoSePropagan() {
+    void turnoInexistenteNoGeneraEvento() {
         assertDoesNotThrow(() -> service.turnoCambioEstado(null, EstadoTurno.PENDIENTE));
-        assertDoesNotThrow(() -> service.reseniaPublicada(null));
-        assertDoesNotThrow(() -> service.solicitudEnviada(null));
-        assertDoesNotThrow(() -> service.solicitudResuelta(null, true));
+        assertTrue(registros().isEmpty());
     }
 
     private List<Registro> registros() {
-        ArgumentCaptor<String> emails = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Usuario> usuarios = ArgumentCaptor.forClass(Usuario.class);
         ArgumentCaptor<TipoNotificacion> tipos = ArgumentCaptor.forClass(TipoNotificacion.class);
         ArgumentCaptor<String> titulos = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> mensajes = ArgumentCaptor.forClass(String.class);
@@ -171,13 +172,13 @@ class NotificacionEventosServiceTest {
         ArgumentCaptor<String> claves = ArgumentCaptor.forClass(String.class);
 
         verify(notificacionService, atLeast(0)).registrarSiNoExiste(
-                emails.capture(), tipos.capture(), titulos.capture(), mensajes.capture(),
+                usuarios.capture(), tipos.capture(), titulos.capture(), mensajes.capture(),
                 destinos.capture(), destinoIds.capture(), sucursalIds.capture(), claves.capture());
 
         List<Registro> resultado = new ArrayList<>();
-        for (int i = 0; i < emails.getAllValues().size(); i++) {
+        for (int i = 0; i < usuarios.getAllValues().size(); i++) {
             resultado.add(new Registro(
-                    emails.getAllValues().get(i),
+                    usuarios.getAllValues().get(i).getEmail(),
                     tipos.getAllValues().get(i),
                     titulos.getAllValues().get(i),
                     mensajes.getAllValues().get(i),
