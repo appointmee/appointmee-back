@@ -12,19 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Cancelaciones de turnos derivadas de bajas lógicas y desvinculaciones.
- *
- * <p>Sólo se cancelan los estados que todavía pueden avanzar (PENDIENTE y
- * CONFIRMADO). CANCELADO, REALIZADO y PAGO_RECHAZADO forman parte del
- * histórico y se conservan intactos. La regla se aplica también aquí, además
- * de en las consultas, para que ningún llamador pueda alterar un turno ya
- * cerrado. Este servicio no interactúa con pagos: la cancelación no genera
- * reembolsos ni movimientos financieros.</p>
  */
 @Service
 @RequiredArgsConstructor
 public class TurnoBajaService {
 
-    /** Únicos estados que aún pueden cancelarse; los demás se conservan como histórico. */
     static final List<EstadoTurno> ESTADOS_CANCELABLES =
             List.of(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
 
@@ -33,38 +25,18 @@ public class TurnoBajaService {
     private final TurnoRepository turnoRepo;
     private final NotificacionEventosService notificacionEventosService;
 
-    /**
-     * Cancela los turnos cancelables asignados al empleado, en cualquier sucursal y fecha.
-     *
-     * @param empleadoId empleado dado de baja
-     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
-     */
     @Transactional
     public int cancelarPorBajaEmpleado(Integer empleadoId) {
         return cancelar(turnoRepo.findCancelablesPorEmpleado(
                 empleadoId, ESTADOS_CANCELABLES));
     }
 
-    /**
-     * Cancela los turnos cancelables cuyo servicio pertenece a la sucursal dada de baja.
-     *
-     * @param sucursalId sucursal dada de baja
-     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
-     */
     @Transactional
     public int cancelarPorBajaSucursal(Integer sucursalId) {
         return cancelar(turnoRepo.findCancelablesPorSucursal(
                 sucursalId, ESTADOS_CANCELABLES));
     }
 
-    /**
-     * Cancela solo los turnos cancelables de la sucursal en la fecha cerrada;
-     * el rango [medianoche, medianoche del día siguiente) incluye toda la jornada.
-     *
-     * @param sucursalId sucursal afectada por el cierre
-     * @param fecha      fecha del cierre excepcional
-     * @return cantidad de turnos cancelados, o 0 si falta algún parámetro
-     */
     @Transactional
     public int cancelarPorCierreExcepcional(Integer sucursalId, LocalDate fecha) {
         if (sucursalId == null || fecha == null) return 0;
@@ -73,28 +45,12 @@ public class TurnoBajaService {
                 ESTADOS_CANCELABLES));
     }
 
-    /**
-     * Cancela solo los turnos cancelables del empleado asignados en esa sucursal;
-     * no alcanza sus turnos en otras sucursales.
-     *
-     * @param empleadoId empleado desvinculado
-     * @param sucursalId sucursal de la que se desvincula
-     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
-     */
     @Transactional
     public int cancelarPorDesvinculacion(Integer empleadoId, Integer sucursalId) {
         return cancelar(turnoRepo.findCancelablesPorEmpleadoYSucursal(
                 empleadoId, sucursalId, ESTADOS_CANCELABLES));
     }
 
-    /**
-     * Aplica la baja a cada turno, revalidando el estado porque la consulta y la
-     * actualización no son atómicas: otro flujo pudo cerrar el turno mientras tanto.
-     * Todos comparten la misma marca de cambio de estado.
-     *
-     * @param turnos candidatos devueltos por el repositorio
-     * @return cantidad de turnos que efectivamente pasaron a CANCELADO
-     */
     private int cancelar(List<Turno> turnos) {
         if (turnos == null || turnos.isEmpty()) return 0;
 
@@ -104,23 +60,19 @@ public class TurnoBajaService {
             if (turno == null || !ESTADOS_CANCELABLES.contains(turno.getEstado())) {
                 continue;
             }
+            EstadoTurno estadoAnterior = turno.getEstado();
             turno.setEstado(EstadoTurno.CANCELADO);
             turno.setFechaModificacionEstado(ahora);
             turnoRepo.save(turno);
-            notificar(turno);
+            notificar(turno, estadoAnterior);
             cancelados++;
         }
         return cancelados;
     }
 
-    /**
-     * Notifica la cancelación sin propagar fallos: la baja ya quedó persistida.
-     *
-     * @param turno turno recién cancelado
-     */
-    private void notificar(Turno turno) {
+    private void notificar(Turno turno, EstadoTurno estadoAnterior) {
         try {
-            notificacionEventosService.turnoCancelado(turno);
+            notificacionEventosService.turnoCambioEstado(turno, estadoAnterior);
         } catch (Exception ex) {
             log.warn("No se pudo notificar la cancelación del turno {}. La baja continúa. Causa: {}",
                     turno.getId(), ex.getClass().getSimpleName());

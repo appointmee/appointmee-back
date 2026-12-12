@@ -194,9 +194,7 @@ public class TurnoService {
         turnoFinal.setFechaModificacionEstado(LocalDateTime.now());
 
         turnoRepo.save(turnoFinal);
-
-        // US-NOT-04: la reserva ya quedó persistida; avisar es secundario.
-        notificacionEventosService.turnoReservado(turnoFinal);
+        // No se notifica la creación de turnos en estado PENDIENTE.
     }
 
 
@@ -441,11 +439,12 @@ public class TurnoService {
      * @param turno turno validado que pasa a CANCELADO
      */
     private void aplicarCancelacion(Turno turno) {
+        EstadoTurno estadoAnterior = turno.getEstado();
         turno.setEstado(EstadoTurno.CANCELADO);
         turno.setFechaModificacionEstado(LocalDateTime.now());
         turnoRepo.save(turno);
 
-        notificacionEventosService.turnoCancelado(turno);
+        notificacionEventosService.turnoCambioEstado(turno, estadoAnterior);
     }
 
 
@@ -479,11 +478,12 @@ public class TurnoService {
             throw new ConflictException("El turno no finalizo todavia");
         }
 
+        EstadoTurno estadoAnterior = turno.getEstado();
         turno.setEstado(EstadoTurno.REALIZADO);
         turno.setFechaModificacionEstado(LocalDateTime.now());
         turnoRepo.save(turno);
 
-        notificacionEventosService.turnoFinalizado(turno);
+        notificacionEventosService.turnoCambioEstado(turno, estadoAnterior);
     }
 
 
@@ -518,8 +518,8 @@ public class TurnoService {
                     limite);
             rechazados += actualizados;
             if (actualizados > 0) {
-                notificacionEventosService.pagoRechazado(
-                        () -> listarTurnoPorId(turno.getId()));
+                Turno actualizado = listarTurnoPorId(turno.getId());
+                notificacionEventosService.turnoCambioEstado(actualizado, EstadoTurno.PENDIENTE);
             }
         }
         return rechazados;
@@ -1230,7 +1230,9 @@ public class TurnoService {
 
         if (actualizados > 0 && (estado == EstadoTurno.CONFIRMADO
                 || estado == EstadoTurno.REALIZADO)) {
-            notificacionEventosService.pagoAprobado(() -> listarTurnoPorId(turnoId));
+            Turno actualizado = listarTurnoPorId(turnoId);
+            // El origen efectivo puede ser PENDIENTE o PAGO_RECHAZADO; notificamos el estado confirmado persistido.
+            notificacionEventosService.turnoCambioEstado(actualizado, null);
         }
         return estado;
     }
@@ -1250,9 +1252,10 @@ public class TurnoService {
                 List.of(EstadoTurno.PENDIENTE), EstadoTurno.PAGO_RECHAZADO);
         EstadoTurno estado = estadoDeTurno(turnoId);
 
-        // Sólo se avisa cuando el estado cambió: evita duplicados por webhooks repetidos.
+                // Solo se avisa cuando el estado cambi?: evita duplicados por webhooks repetidos.
         if (actualizados > 0 && estado == EstadoTurno.PAGO_RECHAZADO) {
-            notificacionEventosService.pagoRechazado(() -> listarTurnoPorId(turnoId));
+            Turno actualizado = listarTurnoPorId(turnoId);
+            notificacionEventosService.turnoCambioEstado(actualizado, EstadoTurno.PENDIENTE);
         }
         return estado;
     }
@@ -1313,7 +1316,8 @@ public class TurnoService {
         EstadoTurno estado = estadoDeTurno(turnoId);
 
         if (actualizados > 0 && (estado == EstadoTurno.CONFIRMADO || estado == EstadoTurno.REALIZADO)) {
-            notificacionEventosService.pagoAprobado(() -> listarTurnoPorId(turnoId));
+            Turno actualizado = listarTurnoPorId(turnoId);
+            notificacionEventosService.turnoCambioEstado(actualizado, null);
             return;
         }
 

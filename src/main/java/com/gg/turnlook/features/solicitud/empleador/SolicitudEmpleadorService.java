@@ -121,6 +121,7 @@ public class SolicitudEmpleadorService {
         }
 
         solicitudEmpleadorRepo.save(solicitudFinal);
+        notificacionEventosService.solicitudEnviada(solicitudFinal);
     }
 
 
