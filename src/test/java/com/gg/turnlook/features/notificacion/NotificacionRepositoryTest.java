@@ -35,7 +35,7 @@ class NotificacionRepositoryTest {
 
         Notificacion notificacion = new Notificacion();
         notificacion.setUsuario(ana);
-        notificacion.setTipo(TipoNotificacion.RESERVA);
+        notificacion.setTipo(TipoNotificacion.TURNOS);
         notificacion.setTitulo("Turno confirmado");
         notificacion.setMensaje("Tu turno quedó confirmado para el viernes.");
         notificacion.setLeida(false);
@@ -44,7 +44,7 @@ class NotificacionRepositoryTest {
         entityManager.clear();
         Notificacion guardada = repository.findById(id).orElseThrow();
 
-        assertEquals(TipoNotificacion.RESERVA, guardada.getTipo());
+        assertEquals(TipoNotificacion.TURNOS, guardada.getTipo());
         assertEquals("Turno confirmado", guardada.getTitulo());
         assertEquals("Tu turno quedó confirmado para el viernes.", guardada.getMensaje());
         assertNotNull(guardada.getFechaCreacion());
@@ -113,16 +113,16 @@ class NotificacionRepositoryTest {
     void filtraPorTipoYEstadoCombinados() {
         Usuario ana = guardarUsuario("ana@example.com");
         guardarNotificacion(ana, "Reserva pendiente", LocalDateTime.now(),
-                TipoNotificacion.RESERVA, false);
+                TipoNotificacion.TURNOS, false);
         guardarNotificacion(ana, "Reserva leída", LocalDateTime.now(),
-                TipoNotificacion.RESERVA, true);
+                TipoNotificacion.TURNOS, true);
         guardarNotificacion(ana, "Pago pendiente", LocalDateTime.now(),
-                TipoNotificacion.PAGO, false);
+                TipoNotificacion.TURNOS, false);
 
         Page<Notificacion> reservasNoLeidas = repository.listarPorUsuario(
-                "ana@example.com", TipoNotificacion.RESERVA, false, ORDEN);
+                "ana@example.com", TipoNotificacion.TURNOS, false, ORDEN);
         Page<Notificacion> pagosLeidos = repository.listarPorUsuario(
-                "ana@example.com", TipoNotificacion.PAGO, true, ORDEN);
+                "ana@example.com", TipoNotificacion.TURNOS, true, ORDEN);
 
         assertEquals(List.of("Reserva pendiente"), reservasNoLeidas.getContent().stream()
                 .map(Notificacion::getTitulo).toList());
@@ -144,12 +144,12 @@ class NotificacionRepositoryTest {
     void marcaTodasLasNoLeidasDelUsuarioYRespetaElTipo() {
         Usuario ana = guardarUsuario("ana@example.com");
         Usuario beto = guardarUsuario("beto@example.com");
-        guardarNotificacion(ana, "Reserva 1", LocalDateTime.now(), TipoNotificacion.RESERVA, false);
-        guardarNotificacion(ana, "Reserva 2", LocalDateTime.now(), TipoNotificacion.RESERVA, false);
-        guardarNotificacion(ana, "Pago pendiente", LocalDateTime.now(), TipoNotificacion.PAGO, false);
-        guardarNotificacion(beto, "De Beto", LocalDateTime.now(), TipoNotificacion.RESERVA, false);
+        guardarNotificacion(ana, "Reserva 1", LocalDateTime.now(), TipoNotificacion.TURNOS, false);
+        guardarNotificacion(ana, "Reserva 2", LocalDateTime.now(), TipoNotificacion.TURNOS, false);
+        guardarNotificacion(ana, "Pago pendiente", LocalDateTime.now(), TipoNotificacion.TURNOS, false);
+        guardarNotificacion(beto, "De Beto", LocalDateTime.now(), TipoNotificacion.TURNOS, false);
 
-        assertEquals(2, repository.marcarTodasLeidas("ana@example.com", TipoNotificacion.RESERVA));
+        assertEquals(2, repository.marcarTodasLeidas("ana@example.com", TipoNotificacion.TURNOS));
         entityManager.clear();
 
         assertEquals(1, repository.contarNoLeidas("ana@example.com"));
@@ -177,7 +177,7 @@ class NotificacionRepositoryTest {
     }
 
     private Notificacion guardarNotificacion(Usuario usuario, String titulo, LocalDateTime fecha) {
-        return guardarNotificacion(usuario, titulo, fecha, TipoNotificacion.SISTEMA,
+        return guardarNotificacion(usuario, titulo, fecha, TipoNotificacion.SOLICITUDES,
                 titulo.contains("leída") || titulo.equals("Leída"));
     }
 
