@@ -50,7 +50,7 @@ class TurnoBajaServiceTest {
         assertEquals(EstadoTurno.CANCELADO, confirmado.getEstado());
         assertNotNull(pendiente.getFechaModificacionEstado());
         verify(turnoRepo, times(2)).save(any(Turno.class));
-        verify(eventos, times(2)).turnoCancelado(any(Turno.class));
+        verify(eventos, times(2)).turnoCambioEstado(any(Turno.class), any(EstadoTurno.class));
         verify(turnoRepo).findCancelablesPorEmpleado(eq(9),
                 argThat((Collection<EstadoTurno> estados) ->
                         estados.size() == 2
@@ -98,7 +98,7 @@ class TurnoBajaServiceTest {
                                 && estados.contains(EstadoTurno.CONFIRMADO)
                                 && !estados.contains(EstadoTurno.REALIZADO)));
         verify(turnoRepo, times(2)).save(any(Turno.class));
-        verify(eventos, times(2)).turnoCancelado(any(Turno.class));
+        verify(eventos, times(2)).turnoCambioEstado(any(Turno.class), any(EstadoTurno.class));
     }
 
     @Test
@@ -139,7 +139,7 @@ class TurnoBajaServiceTest {
         assertEquals(EstadoTurno.PAGO_RECHAZADO, rechazado.getEstado());
         assertNull(realizado.getFechaModificacionEstado());
         verify(turnoRepo, never()).save(any(Turno.class));
-        verify(eventos, never()).turnoCancelado(any(Turno.class));
+        verify(eventos, never()).turnoCambioEstado(any(), any());
     }
 
     @Test
@@ -149,11 +149,7 @@ class TurnoBajaServiceTest {
 
         service.cancelarPorBajaSucursal(4);
 
-        verify(eventos).turnoCancelado(any(Turno.class));
-        verify(eventos, never()).pagoAprobado(any());
-        verify(eventos, never()).pagoRechazado(any());
-        verify(eventos, never()).turnoReservado(any(Turno.class));
-        verify(eventos, never()).turnoFinalizado(any(Turno.class));
+        verify(eventos).turnoCambioEstado(any(Turno.class), any(EstadoTurno.class));
     }
 
     @Test
@@ -161,7 +157,7 @@ class TurnoBajaServiceTest {
         Turno turno = turno(1, EstadoTurno.PENDIENTE);
         when(turnoRepo.findCancelablesPorEmpleado(eq(9), anyCollection()))
                 .thenReturn(List.of(turno));
-        doThrow(new RuntimeException("WS caído")).when(eventos).turnoCancelado(turno);
+        doThrow(new RuntimeException("WS caido")).when(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
 
         int cancelados = service.cancelarPorBajaEmpleado(9);
 
@@ -178,7 +174,7 @@ class TurnoBajaServiceTest {
         doThrow(new RuntimeException("DB caída")).when(turnoRepo).save(turno);
 
         assertThrows(RuntimeException.class, () -> service.cancelarPorBajaEmpleado(9));
-        verify(eventos, never()).turnoCancelado(any(Turno.class));
+        verify(eventos, never()).turnoCambioEstado(any(), any());
     }
 
     private Turno turno(int id, EstadoTurno estado) {

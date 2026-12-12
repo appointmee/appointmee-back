@@ -89,7 +89,7 @@ class NotificacionesPorEventosTest {
         assertDoesNotThrow(() -> service.registrarTurno(dto, "cliente@example.com"));
 
         verify(turnoRepo).save(any(Turno.class));
-        verify(eventos, never()).turnoCambioEstado(any(), any(), any());
+        verify(eventos, never()).turnoCambioEstado(any(), any());
     }
 
     @Test
@@ -110,11 +110,11 @@ class NotificacionesPorEventosTest {
         when(turnoRepo.findByIdConDetalles(41)).thenReturn(Optional.of(turno));
 
         assertEquals(EstadoTurno.CONFIRMADO, service.setearPagoAprobado(41));
-        verify(eventos).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE), eq(EstadoTurno.CONFIRMADO));
+        verify(eventos).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE));
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO))).thenReturn(0);
         service.setearPagoAprobado(41);
-        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE), eq(EstadoTurno.CONFIRMADO));
+        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE));
     }
 
     @Test

@@ -21,8 +21,6 @@ import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
-import com.gg.turnlook.features.notificacion.NotificacionEventosService;
-import com.gg.turnlook.features.notificacion.NotificacionService;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.turno.EstadoTurno;
@@ -46,7 +44,6 @@ class ChatPermisosTest {
     private final MensajeRepository mensajeRepo = mock(MensajeRepository.class);
     private final UsuarioService usuarioService = mock(UsuarioService.class);
     private final TurnoRepository turnoRepo = mock(TurnoRepository.class);
-    private final NotificacionService notificacionService = mock(NotificacionService.class);
 
     private ChatService service;
 
@@ -66,9 +63,8 @@ class ChatPermisosTest {
         ConversacionService conversaciones = new ConversacionService(
                 conversacionRepo, mensajeRepo, usuarioService, turnoRepo, acceso, mapper);
         MensajeService mensajes = new MensajeService(
-                conversacionRepo, mensajeRepo, acceso, mapper,
-                mock(NotificacionEventosService.class));
-        service = new ChatService(conversaciones, mensajes, notificacionService);
+                conversacionRepo, mensajeRepo, acceso, mapper);
+        service = new ChatService(conversaciones, mensajes);
 
         when(cliente.getId()).thenReturn(1);
         when(cliente.getEmail()).thenReturn("cliente@example.com");
@@ -501,19 +497,6 @@ class ChatPermisosTest {
         assertEquals(false, acceso.isPuedeAcceder());
         assertNull(acceso.getConversacionId());
         verify(conversacionRepo, never()).findByTurnoId(100);
-    }
-
-    @Test
-    void marcarLeidoNoSincronizaNotificacionesDeChat() {
-        ConversacionParticipante participante = mock(ConversacionParticipante.class);
-        when(participante.getUsuario()).thenReturn(cliente);
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
-        when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "cliente@example.com"))
-                .thenReturn(Optional.of(participante));
-
-        service.marcarLeido(50, "cliente@example.com");
-
-        verifyNoInteractions(notificacionService);
     }
 
     private ConversacionParticipante participanteDeCliente() {

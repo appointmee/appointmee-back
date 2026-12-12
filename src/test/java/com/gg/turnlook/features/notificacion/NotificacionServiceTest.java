@@ -200,8 +200,10 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.TURNOS,
-                "  Turno confirmado  ", "  Tu turno quedó confirmado.  ");
+                when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
+        var dto = service.registrar("ana@example.com", TipoNotificacion.TURNOS,
+                "  Turno confirmado  ", "  Tu turno qued? confirmado.  ",
+                null, null, null);
 
         ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
         verify(notificacionRepository).save(captor.capture());
@@ -221,7 +223,7 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.SOLICITUDES, "Aviso", "Novedad");
+        var dto = service.registrar("ANA@Example.com", TipoNotificacion.SOLICITUDES, "Aviso", "Novedad", null, null, null);
 
         verify(outboxRepository).save(any(RealtimeOutboxEvent.class));
     }
@@ -232,7 +234,7 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.TURNOS, "Turno confirmado",
+        var dto = service.registrar("ana@example.com", TipoNotificacion.TURNOS, "Turno confirmado",
                 "Tu turno fue confirmado.", TipoDestinoNotificacion.TURNO, 77, 7);
 
         ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
@@ -251,7 +253,7 @@ class NotificacionServiceTest {
         Usuario ana = usuario(1, "ana@example.com");
 
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.TURNOS, "Turno", "Nuevo turno",
+                () -> service.registrar("ana@example.com", TipoNotificacion.TURNOS, "Turno", "Nuevo turno",
                         TipoDestinoNotificacion.TURNO, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
@@ -264,7 +266,7 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        service.registrar(" ANA@example.com ", TipoNotificacion.TURNOS, "Turno", "Confirmado");
+        service.registrar(" ANA@example.com ", TipoNotificacion.TURNOS, "Turno", "Confirmado", null, null, null);
 
         verify(usuarioRepository).findByEmailAndActivoTrue("ana@example.com");
         verify(notificacionRepository).save(any(Notificacion.class));
@@ -275,23 +277,18 @@ class NotificacionServiceTest {
         Usuario ana = usuario(1, "ana@example.com");
 
         assertThrows(BadRequestException.class,
-                () -> service.registrar((Usuario) null, TipoNotificacion.SOLICITUDES,
-                        "Título", "Mensaje"));
-        assertThrows(BadRequestException.class,
                 () -> service.registrar((String) null, TipoNotificacion.SOLICITUDES,
-                        "Título", "Mensaje"));
+                        "T?tulo", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(new Usuario(), TipoNotificacion.SOLICITUDES, "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", null, "T?tulo", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, null, "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, " ", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SOLICITUDES, " ", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "T?tulo", " ", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SOLICITUDES, "Título", " "));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "x".repeat(121), "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SOLICITUDES, "x".repeat(121), "Mensaje"));
-        assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SOLICITUDES, "Título", "x".repeat(501)));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "T?tulo", "x".repeat(501), null, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
 
@@ -302,7 +299,7 @@ class NotificacionServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES,
-                        "Título", "Mensaje"));
+                        "T?tulo", "Mensaje", null, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
 

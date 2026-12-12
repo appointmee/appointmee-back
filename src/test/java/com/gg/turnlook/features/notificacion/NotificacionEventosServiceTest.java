@@ -42,7 +42,8 @@ class NotificacionEventosServiceTest {
         Usuario empleado = usuario(2, "empleado@example.com");
         Usuario empleador = usuario(3, "empleador@example.com");
 
-        service.turnoCambioEstado(turno(cliente, empleado, empleador), EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
+        Turno t = turno(cliente, empleado, empleador); t.setEstado(EstadoTurno.CONFIRMADO);
+        service.turnoCambioEstado(t, EstadoTurno.PENDIENTE);
 
         List<Registro> registros = registros();
         assertEquals(3, registros.size());
@@ -59,7 +60,8 @@ class NotificacionEventosServiceTest {
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario profesional = usuario(2, "empleador@example.com");
 
-        service.turnoCambioEstado(turno(cliente, profesional, profesional), EstadoTurno.PENDIENTE, EstadoTurno.CANCELADO);
+        Turno t = turno(cliente, profesional, profesional); t.setEstado(EstadoTurno.CANCELADO);
+        service.turnoCambioEstado(t, EstadoTurno.PENDIENTE);
 
         assertEquals(List.of("cliente@example.com", "empleador@example.com"),
                 registros().stream().map(Registro::email).toList());
@@ -69,7 +71,8 @@ class NotificacionEventosServiceTest {
     void cambioEstadoPendienteNoGeneraNotificacion() {
         Usuario cliente = usuario(1, "cliente@example.com");
         Usuario empleado = usuario(2, "empleado@example.com");
-        service.turnoCambioEstado(turno(cliente, empleado, null), null, EstadoTurno.PENDIENTE);
+        Turno t = turno(cliente, empleado, null); t.setEstado(EstadoTurno.PENDIENTE);
+        service.turnoCambioEstado(t, null);
         assertTrue(registros().isEmpty());
     }
 
@@ -119,10 +122,14 @@ class NotificacionEventosServiceTest {
         Usuario empleado = usuario(2, "empleado@example.com");
         Turno turno = turno(cliente, empleado, null);
 
-        service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO);
-        service.turnoCambioEstado(turno, EstadoTurno.CONFIRMADO, EstadoTurno.CANCELADO);
-        service.turnoCambioEstado(turno, EstadoTurno.CONFIRMADO, EstadoTurno.REALIZADO);
-        service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE, EstadoTurno.PAGO_RECHAZADO);
+        turno.setEstado(EstadoTurno.CONFIRMADO);
+        service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE);
+        turno.setEstado(EstadoTurno.CANCELADO);
+        service.turnoCambioEstado(turno, EstadoTurno.CONFIRMADO);
+        turno.setEstado(EstadoTurno.REALIZADO);
+        service.turnoCambioEstado(turno, EstadoTurno.CONFIRMADO);
+        turno.setEstado(EstadoTurno.PAGO_RECHAZADO);
+        service.turnoCambioEstado(turno, EstadoTurno.PENDIENTE);
         service.reseniaPublicada(turno);
         service.solicitudEnviada(new SolicitudEmpleador("Motivo", cliente));
 
@@ -139,7 +146,7 @@ class NotificacionEventosServiceTest {
         doThrow(new RuntimeException("fallo")).when(notificacionService)
                 .registrarSiNoExiste(eq("cliente@example.com"), any(), anyString(), anyString(), any(), any(), any(), anyString());
 
-        assertDoesNotThrow(() -> service.turnoCambioEstado(turno(cliente, empleado, null), EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO));
+        assertDoesNotThrow(() -> { Turno x = turno(cliente, empleado, null); x.setEstado(EstadoTurno.CONFIRMADO); service.turnoCambioEstado(x, EstadoTurno.PENDIENTE); });
 
         assertEquals(List.of("cliente@example.com", "empleado@example.com"),
                 registros().stream().map(Registro::email).toList());
@@ -147,7 +154,7 @@ class NotificacionEventosServiceTest {
 
     @Test
     void fallosDeDatosNoSePropagan() {
-        assertDoesNotThrow(() -> service.turnoCambioEstado(null, EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO));
+        assertDoesNotThrow(() -> service.turnoCambioEstado(null, EstadoTurno.PENDIENTE));
         assertDoesNotThrow(() -> service.reseniaPublicada(null));
         assertDoesNotThrow(() -> service.solicitudEnviada(null));
         assertDoesNotThrow(() -> service.solicitudResuelta(null, true));
