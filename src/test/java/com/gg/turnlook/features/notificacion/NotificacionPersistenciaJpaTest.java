@@ -3,9 +3,12 @@ package com.gg.turnlook.features.notificacion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+import com.gg.turnlook.common.exception.ConflictException;
+import com.gg.turnlook.common.exception.ForbiddenException;
 import com.gg.turnlook.features.chat.ChatService;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
@@ -221,8 +224,22 @@ class NotificacionPersistenciaJpaTest {
         ReseniaCrearDTO resenia = new ReseniaCrearDTO();
         resenia.setPuntuacion(5);
         resenia.setComentario("Muy buen servicio");
+        resenia.setIncluirEmpleado(true);
+        for (Usuario ajeno : List.of(datos.empleado(), datos.empleador())) {
+            assertThrows(ForbiddenException.class,
+                    () -> turnoService.reseniarTurno(primero, resenia, ajeno.getEmail()));
+        }
         for (Integer id : List.of(primero, segundo)) {
             turnoService.reseniarTurno(id, resenia, datos.cliente().getEmail());
+            var publicada = turnoService.verDetalleTurnoPropio(datos.cliente().getEmail(), id).getResenia();
+            assertNotNull(publicada);
+            assertEquals(5, publicada.getPuntuacion());
+            assertEquals("Muy buen servicio", publicada.getComentario());
+            assertNotNull(publicada.getFechaResenia());
+            assertEquals(datos.empleado().getId(), jdbc.queryForObject(
+                    "select empleado_id from resenias where turno_id = ?", Integer.class, id));
+            assertThrows(ConflictException.class,
+                    () -> turnoService.reseniarTurno(id, resenia, datos.cliente().getEmail()));
             verificar(datos.empleado(), id, TipoNotificacion.RESENAS, TipoDestinoNotificacion.TURNO,
                     "Nueva reseña recibida", "Corte");
             verificar(datos.empleador(), id, TipoNotificacion.RESENAS, TipoDestinoNotificacion.TURNO,
