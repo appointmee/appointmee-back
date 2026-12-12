@@ -174,7 +174,7 @@ public class NotificacionEventosService {
                 TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
         avisar(empleador(turno), TipoNotificacion.RESENAS,
                 "Nueva reseña en tu sucursal",
-                "Se publicó una reseña sobre un turno" + nombreServicio + " de tu sucursal.",
+                "Un turno en tu sucursal recibió una calificación.",
                 TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
     }
 

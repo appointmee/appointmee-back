@@ -283,26 +283,29 @@ class NotificacionPersistenciaJpaTest {
         ReseniaCrearDTO resenia = new ReseniaCrearDTO();
         resenia.setPuntuacion(5);
         resenia.setComentario("Muy buen servicio");
-        resenia.setIncluirEmpleado(true);
         for (Usuario ajeno : List.of(datos.empleado(), datos.empleador())) {
             assertThrows(ForbiddenException.class,
                     () -> turnoService.reseniarTurno(primero, resenia, ajeno.getEmail()));
         }
         for (Integer id : List.of(primero, segundo)) {
+            boolean incluyeEmpleado = id.equals(primero);
+            resenia.setIncluirEmpleado(incluyeEmpleado);
             turnoService.reseniarTurno(id, resenia, datos.cliente().getEmail());
             var publicada = turnoService.verDetalleTurnoPropio(datos.cliente().getEmail(), id).getResenia();
             assertNotNull(publicada);
             assertEquals(5, publicada.getPuntuacion());
             assertEquals("Muy buen servicio", publicada.getComentario());
             assertNotNull(publicada.getFechaResenia());
-            assertEquals(datos.empleado().getId(), jdbc.queryForObject(
+            assertEquals(incluyeEmpleado ? datos.empleado().getId() : null, jdbc.queryForObject(
                     "select empleado_id from resenias where turno_id = ?", Integer.class, id));
             assertThrows(ConflictException.class,
                     () -> turnoService.reseniarTurno(id, resenia, datos.cliente().getEmail()));
             verificar(datos.empleado(), id, TipoNotificacion.RESENAS, TipoDestinoNotificacion.TURNO,
                     "Nueva reseña recibida", "Corte");
             verificar(datos.empleador(), id, TipoNotificacion.RESENAS, TipoDestinoNotificacion.TURNO,
-                    "Nueva reseña en tu sucursal", "Corte");
+                    "Nueva reseña en tu sucursal", "Un turno en tu sucursal recibió una calificación.");
+            assertEquals("Muy buen servicio", turnoService.verDetalleTurnoPorSucursal(id, datos.empleador().getEmail())
+                    .getResenia().getComentario());
         }
         assertEquals(List.of(TipoNotificacion.TURNOS),
                 leer(datos.cliente()).stream().map(NotificacionDTO::getTipo).toList());
@@ -325,6 +328,9 @@ class NotificacionPersistenciaJpaTest {
         turnoService.reseniarTurno(id, resenia, datos.empleador().getEmail());
         assertEquals(4, turnoService.verDetalleTurnoPorSucursal(id, datos.empleador().getEmail())
                 .getResenia().getPuntuacion());
+        assertTrue(leer(datos.empleador()).isEmpty());
+        verificar(datos.empleado(), id, TipoNotificacion.RESENAS, TipoDestinoNotificacion.TURNO,
+                "Nueva reseña recibida", "Corte");
     }
 
     @Test
