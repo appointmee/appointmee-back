@@ -8,5 +8,7 @@ public enum TipoDestinoNotificacion {
     /** {@code destinoId} es el id del turno. */
     TURNO,
     /** {@code destinoId} es el id de la solicitud de empleador. */
-    SOLICITUD
+    SOLICITUD,
+    /** {@code destinoId} es el id de una invitación de empleado. */
+    SOLICITUD_EMPLEADO
 }

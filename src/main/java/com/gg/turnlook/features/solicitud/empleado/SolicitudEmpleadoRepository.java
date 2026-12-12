@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -121,6 +123,10 @@ public interface SolicitudEmpleadoRepository extends JpaRepository<SolicitudEmpl
             "sucursal.empleador"})
     @Query("SELECT s FROM SolicitudEmpleado s WHERE s.id = :id AND s.sucursal.activo = true")
     Optional<SolicitudEmpleado> findByIdConDetalle(@Param("id") Integer id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM SolicitudEmpleado s WHERE s.id = :id AND s.sucursal.activo = true")
+    Optional<SolicitudEmpleado> findActivaParaResolver(@Param("id") Integer id);
 
 
     /**

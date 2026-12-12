@@ -1,6 +1,7 @@
 package com.gg.turnlook.features.notificacion;
 
 import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleador;
+import com.gg.turnlook.features.solicitud.empleado.SolicitudEmpleado;
 import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.usuario.Usuario;
@@ -86,9 +87,41 @@ public class NotificacionEventosService {
                 TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
     }
 
-    /**
-     * La solicitud de empleador fue enviada correctamente por el usuario.
-     */
+    public void invitacionEnviada(SolicitudEmpleado solicitud) {
+        Usuario invitado = solicitud.getEmpleado();
+        Usuario empleador = solicitud.getSucursal().getEmpleador();
+        String sucursal = textoNotificacion(solicitud.getSucursal().getNombre());
+        avisarInvitacion(solicitud, empleador, "ENVIADA", "Invitación enviada",
+                "Enviaste una invitación a " + nombreNotificacion(invitado) + " para trabajar en " + sucursal + ".");
+        avisarInvitacion(solicitud, invitado, "RECIBIDA", "Nueva invitación de trabajo",
+                nombreNotificacion(empleador) + " te invitó a trabajar en " + sucursal + ".");
+    }
+
+    public void invitacionResuelta(SolicitudEmpleado solicitud, boolean aceptada) {
+        String respuesta = aceptada ? "aceptó" : "rechazó";
+        avisarInvitacion(solicitud, solicitud.getSucursal().getEmpleador(), solicitud.getEstado().name(),
+                aceptada ? "Invitación aceptada" : "Invitación rechazada",
+                nombreNotificacion(solicitud.getEmpleado()) + " " + respuesta
+                        + " la invitación para trabajar en " + textoNotificacion(solicitud.getSucursal().getNombre()) + ".");
+    }
+
+    private void avisarInvitacion(SolicitudEmpleado solicitud, Usuario destinatario, String evento,
+                                  String titulo, String mensaje) {
+        notificacionService.registrarSiNoExiste(destinatario, TipoNotificacion.SOLICITUDES,
+                titulo, mensaje, TipoDestinoNotificacion.SOLICITUD_EMPLEADO, solicitud.getId(),
+                solicitud.getSucursal().getId(), "SOLICITUD_EMPLEADO:" + solicitud.getId() + ":" + evento);
+    }
+
+    private String nombreNotificacion(Usuario usuario) {
+        return textoNotificacion((usuario.getNombre() + " " + usuario.getApellido()).strip());
+    }
+
+    private String textoNotificacion(String texto) {
+        if (texto.codePointCount(0, texto.length()) <= 100) return texto;
+        return texto.substring(0, texto.offsetByCodePoints(0, 100)) + "…";
+    }
+
+    /** La solicitud de empleador fue enviada correctamente por el usuario. */
     public void solicitudEnviada(SolicitudEmpleador solicitud) {
         notificacionService.registrarSiNoExiste(solicitud.getUsuario(), TipoNotificacion.SOLICITUDES,
                 "Solicitud enviada", "Tu solicitud de sucursal fue enviada correctamente.",

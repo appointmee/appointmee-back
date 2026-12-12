@@ -21,6 +21,8 @@ import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.servicio.ServicioRepository;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.sucursal.SucursalRepository;
+import com.gg.turnlook.features.sucursal.SucursalService;
+import com.gg.turnlook.features.solicitud.empleado.SolicitudEmpleadoService;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborables;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesId;
 import com.gg.turnlook.features.sucursal.diaslaborables.EmpleadoDiasLaborablesRepository;
@@ -37,6 +39,7 @@ import com.gg.turnlook.features.turno.dto.TurnoCrearDTO;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import com.gg.turnlook.features.usuario.UsuarioService;
+import com.gg.turnlook.features.usuario.dto.UsuarioEmailDTO;
 import com.gg.turnlook.features.usuario.rol.ERol;
 import com.gg.turnlook.features.usuario.rol.Rol;
 import com.gg.turnlook.features.usuario.rol.RolRepository;
@@ -90,6 +93,8 @@ class NotificacionPersistenciaJpaTest {
     @Autowired TurnoScheduler scheduler;
     @Autowired MercadoPagoService mercadoPagoService;
     @Autowired SolicitudEmpleadorService solicitudService;
+    @Autowired SolicitudEmpleadoService invitacionService;
+    @Autowired SucursalService sucursalService;
     @Autowired UsuarioService usuarioService;
     @Autowired ChatService chatService;
     @Autowired UsuarioRepository usuarioRepository;
@@ -199,6 +204,39 @@ class NotificacionPersistenciaJpaTest {
 
         verificarTurno(cierre, "Turno cancelado", "fue cancelado.");
         verificarTurno(baja, "Turno cancelado", "fue cancelado.");
+    }
+
+    @Test
+    void invitacionesNotificanEnvioRecepcionAceptacionYRechazo() {
+        Usuario segundo = nuevoUsuario("Invitado", UUID.randomUUID().toString());
+        for (Usuario invitado : List.of(datos.cliente(), segundo)) {
+            UsuarioEmailDTO destinatario = new UsuarioEmailDTO();
+            destinatario.setEmail(invitado.getEmail());
+            sucursalService.agregarEmpleado(datos.sucursal().getId(), destinatario, datos.empleador().getEmail());
+            Integer id = jdbc.queryForObject("select id from solicitudes_empleado where empleado_id = ?",
+                    Integer.class, invitado.getId());
+            verificar(datos.empleador(), id, TipoNotificacion.SOLICITUDES, TipoDestinoNotificacion.SOLICITUD_EMPLEADO,
+                    "Invitación enviada", invitado.getNombre());
+            verificar(invitado, id, TipoNotificacion.SOLICITUDES, TipoDestinoNotificacion.SOLICITUD_EMPLEADO,
+                    "Nueva invitación de trabajo", datos.sucursal().getNombre());
+            assertTrue(invitacionService.verDetallesSolicitud(id, invitado.getEmail()).isEsInvitado());
+            assertFalse(invitacionService.verDetallesSolicitud(id, datos.empleador().getEmail()).isEsInvitado());
+            assertThrows(ForbiddenException.class,
+                    () -> invitacionService.verDetallesSolicitud(id, datos.empleado().getEmail()));
+            if (invitado == datos.cliente()) {
+                invitacionService.aceptarSolicitud(id, invitado.getEmail());
+                verificar(datos.empleador(), id, TipoNotificacion.SOLICITUDES, TipoDestinoNotificacion.SOLICITUD_EMPLEADO,
+                        "Invitación aceptada", invitado.getNombre());
+            } else {
+                invitacionService.rechazarSolicitud(id, invitado.getEmail());
+                verificar(datos.empleador(), id, TipoNotificacion.SOLICITUDES, TipoDestinoNotificacion.SOLICITUD_EMPLEADO,
+                        "Invitación rechazada", invitado.getNombre());
+            }
+            assertThrows(ConflictException.class, () -> invitacionService.rechazarSolicitud(id, invitado.getEmail()));
+            assertEquals(1, leer(invitado).size());
+        }
+        assertEquals(4, leer(datos.empleador()).size());
+        assertTrue(leer(datos.empleado()).isEmpty());
     }
 
     @Test
@@ -423,7 +461,7 @@ class NotificacionPersistenciaJpaTest {
         assertEquals(1, encontradas.size(), titulo + " para " + usuario.getNombre());
         NotificacionDTO aviso = encontradas.getFirst();
         assertEquals(destino, aviso.getDestinoTipo());
-        assertEquals(destino == TipoDestinoNotificacion.TURNO ? datos.sucursal().getId() : null,
+        assertEquals(destino == TipoDestinoNotificacion.SOLICITUD ? null : datos.sucursal().getId(),
                 aviso.getSucursalId());
         assertTrue(aviso.getMensaje().contains(mensaje), aviso.getMensaje());
         assertNotNull(aviso.getFecha());
