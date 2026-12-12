@@ -6,11 +6,8 @@ import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.MensajeResponseDTO;
-import com.gg.turnlook.features.notificacion.NotificacionService;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,37 +18,34 @@ import org.springframework.stereotype.Service;
 @Service
 public class ChatService {
 
-    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
-
     private final ConversacionService conversacionService;
     private final MensajeService mensajeService;
-    private final NotificacionService notificacionService;
 
     /**
-     * Crea (o reutiliza) la conversación de un turno.
+     * Crea (o reutiliza) la conversaciÃ³n de un turno.
      *
      * @param dto identificador del turno
      * @param email email del principal autenticado
-     * @return detalle de la conversación con sus participantes
+     * @return detalle de la conversaciÃ³n con sus participantes
      */
     public ConversacionDetalleDTO crear(ConversacionCrearDTO dto, String email) {
         return conversacionService.crear(dto, email);
     }
 
     /**
-     * Lista los resúmenes de las conversaciones del usuario con la ventana abierta.
+     * Lista los resÃºmenes de las conversaciones del usuario con la ventana abierta.
      *
      * @param email email del principal autenticado
-     * @return resúmenes ordenados por fecha del último mensaje
+     * @return resÃºmenes ordenados por fecha del Ãºltimo mensaje
      */
     public List<ConversacionResumenDTO> listar(String email) {
         return conversacionService.listar(email);
     }
 
     /**
-     * Obtiene el detalle de una conversación verificando pertenencia y ventana vigente.
+     * Obtiene el detalle de una conversaciÃ³n verificando pertenencia y ventana vigente.
      *
-     * @param conversacionId conversación consultada
+     * @param conversacionId conversaciÃ³n consultada
      * @param email email del principal autenticado
      * @return detalle con participantes y datos del turno
      */
@@ -64,20 +58,20 @@ public class ChatService {
      *
      * @param turnoId turno consultado
      * @param email email del principal autenticado
-     * @return conversación, interlocutor y no leídos; sin datos para un tercero
+     * @return conversaciÃ³n, interlocutor y no leÃ­dos; sin datos para un tercero
      */
     public AccesoChatTurnoDTO accesoDesdeTurno(Integer turnoId, String email) {
         return conversacionService.accesoDesdeTurno(turnoId, email);
     }
 
     /**
-     * Devuelve el historial solicitado; la paginación y los cursores se resuelven en
+     * Devuelve el historial solicitado; la paginaciÃ³n y los cursores se resuelven en
      * {@link MensajeService}.
      *
-     * @param conversacionId conversación consultada
+     * @param conversacionId conversaciÃ³n consultada
      * @param beforeId cursor opcional de mensajes anteriores
-     * @param afterId cursor opcional de recuperación tras reconexión
-     * @param size tamaño solicitado de página, acotado por el servicio
+     * @param afterId cursor opcional de recuperaciÃ³n tras reconexiÃ³n
+     * @param size tamaÃ±o solicitado de pÃ¡gina, acotado por el servicio
      * @param email email del principal autenticado
      * @return mensajes en el orden solicitado por el cliente
      */
@@ -87,9 +81,9 @@ public class ChatService {
     }
 
     /**
-     * Persiste un mensaje de forma idempotente y dispara la notificación a la otra parte.
+     * Persiste un mensaje de forma idempotente y dispara la notificaciÃ³n a la otra parte.
      *
-     * @param conversacionId conversación destino
+     * @param conversacionId conversaciÃ³n destino
      * @param dto contenido y UUID de idempotencia
      * @param email email del principal autenticado
      * @return mensaje persistido o el ya existente para el mismo UUID
@@ -99,22 +93,12 @@ public class ChatService {
     }
 
     /**
-     * Registra la marca de lectura del participante hasta el último mensaje del hilo.
+     * Registra la marca de lectura del participante hasta el Ãºltimo mensaje del hilo.
      *
-     * @param conversacionId conversación consultada
+     * @param conversacionId conversaciÃ³n consultada
      * @param email email del principal autenticado
      */
-    public void marcarLeido(Integer conversacionId, String email) {
+        public void marcarLeido(Integer conversacionId, String email) {
         mensajeService.marcarLeido(conversacionId, email);
-
-        // La lectura del chat también cierra los avisos MENSAJE de esa conversación:
-        // ambos contadores quedan sincronizados. Es una operación secundaria, por lo
-        // que un fallo al notificar no puede deshacer la marca de lectura ya persistida.
-        try {
-            notificacionService.marcarLeidasDeConversacion(email, conversacionId);
-        } catch (Exception ex) {
-            log.warn("No se pudieron marcar las notificaciones de la conversación como leídas. "
-                    + "La lectura del chat continúa. Causa: {}", ex.getClass().getSimpleName());
-        }
     }
 }

@@ -160,30 +160,6 @@ class NotificacionRepositoryTest {
     }
 
     @Test
-    void marcaSoloLosMensajesNoLeidosDeLaConversacionDelUsuario() {
-        Usuario ana = guardarUsuario("ana@example.com");
-        Usuario beto = guardarUsuario("beto@example.com");
-        guardarNotificacionConDestino(ana, "Mensaje chat 31", TipoNotificacion.MENSAJE,
-                TipoDestinoNotificacion.CONVERSACION, 31, false);
-        guardarNotificacionConDestino(ana, "Mensaje chat 32", TipoNotificacion.MENSAJE,
-                TipoDestinoNotificacion.CONVERSACION, 32, false);
-        guardarNotificacionConDestino(ana, "Reserva turno 31", TipoNotificacion.RESERVA,
-                TipoDestinoNotificacion.TURNO, 31, false);
-        guardarNotificacionConDestino(beto, "Mensaje ajeno", TipoNotificacion.MENSAJE,
-                TipoDestinoNotificacion.CONVERSACION, 31, false);
-
-        assertEquals(1, repository.marcarLeidasDeConversacion("ana@example.com",
-                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31));
-        entityManager.clear();
-
-        assertEquals(2, repository.contarNoLeidas("ana@example.com"));
-        assertEquals(1, repository.contarNoLeidas("beto@example.com"));
-        assertEquals(List.of("Mensaje chat 31"), repository.listarPorUsuario(
-                "ana@example.com", TipoNotificacion.MENSAJE, true, ORDEN).getContent().stream()
-                .map(Notificacion::getTitulo).toList());
-    }
-
-    @Test
     void cuentaSoloLasNoLeidasDelUsuario() {
         Usuario ana = guardarUsuario("ana@example.com");
         Usuario beto = guardarUsuario("beto@example.com");

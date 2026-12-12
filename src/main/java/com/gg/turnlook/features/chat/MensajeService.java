@@ -4,7 +4,6 @@ import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.MensajeResponseDTO;
-import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,7 +22,6 @@ public class MensajeService {
     private final MensajeRepository mensajeRepo;
     private final ChatAccesoService acceso;
     private final ChatMapper mapper;
-    private final NotificacionEventosService notificacionEventosService;
 
     /**
      * Devuelve el historial de la conversación. Con {@code afterId} se recupera lo perdido
@@ -197,16 +195,7 @@ public class MensajeService {
         conversacion.setUltimoMensajeId(mensaje.getId());
         conversacionRepo.save(conversacion);
 
-        // Solo se avisa a la otra parte; el contenido del mensaje no se expone en la notificación.
-        // El proveedor se evalúa dentro del bloque seguro de NotificacionEventosService:
-        // un fallo al resolver participantes no afecta al mensaje ya guardado.
-        notificacionEventosService.mensajeNuevo(conversacion.getId(), () ->
-                acceso.participantes(conversacion.getId()).stream()
-                        .map(ConversacionParticipante::getUsuario)
-                        .filter(usuario -> usuario != null && usuario.getId() != null)
-                        .filter(usuario -> !usuario.getId().equals(mensaje.getAutor().getId()))
-                        .toList());
-
-        return mapper.aMensaje(mensaje);
+                // Las notificaciones in-app de chat se retiraron del sistema de notificaciones.
+return mapper.aMensaje(mensaje);
     }
 }

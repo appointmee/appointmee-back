@@ -504,7 +504,7 @@ class ChatPermisosTest {
     }
 
     @Test
-    void marcarLeidoSincronizaElContadorDelCentroDeNotificaciones() {
+    void marcarLeidoNoSincronizaNotificacionesDeChat() {
         ConversacionParticipante participante = mock(ConversacionParticipante.class);
         when(participante.getUsuario()).thenReturn(cliente);
         when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
@@ -513,7 +513,7 @@ class ChatPermisosTest {
 
         service.marcarLeido(50, "cliente@example.com");
 
-        verify(notificacionService).marcarLeidasDeConversacion("cliente@example.com", 50);
+        verifyNoInteractions(notificacionService);
     }
 
     private ConversacionParticipante participanteDeCliente() {
