@@ -6,7 +6,6 @@ import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -17,7 +16,7 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
-import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -54,24 +53,24 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
      *
      * @param message frame STOMP entrante
      * @param channel canal por el que viaja el frame
-     * @return el frame original, o uno reconstruido con la sesión autenticada en CONNECT
+     * @return el frame original, con el Principal asignado en CONNECT
      * @throws AccessDeniedException si falta autenticación o el usuario no es participante
      */
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
-        StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
-        StompCommand comando = accessor.getCommand();
-        if (comando == null) {
-            // Sin comando STOMP no hay identidad ni destino que validar (por ejemplo, heartbeats).
+        StompCommand comando = StompHeaderAccessor.getCommand(message.getHeaders());
+        if (comando != StompCommand.CONNECT && comando != StompCommand.SUBSCRIBE && comando != StompCommand.SEND) {
             return message;
         }
 
-        if (comando == StompCommand.CONNECT) {
-            // El token se procesa una sola vez; los frames posteriores usan la sesión resultante.
-            return autenticar(message, accessor);
+        // El accessor original de CONNECT conserva el callback de usuario de la sesión.
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor == null) {
+            throw new AccessDeniedException("No se pudo recuperar el contexto STOMP");
         }
 
-        if (comando != StompCommand.SUBSCRIBE && comando != StompCommand.SEND) {
+        if (comando == StompCommand.CONNECT) {
+            autenticar(accessor);
             return message;
         }
         String email = emailDe(accessor);
@@ -102,12 +101,10 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
      * Además del token, comprueba que el usuario siga activo, con email verificado y
      * con la misma versión de credenciales del token, para rechazar sesiones revocadas.
      *
-     * @param message frame CONNECT original
-     * @param accessor accessor con las cabeceras nativas del frame
-     * @return frame reconstruido con el usuario y el email en la sesión
+     * @param accessor accessor original con las cabeceras nativas y los atributos de sesión
      * @throws AccessDeniedException si el token falta, es inválido o la sesión fue revocada
      */
-    private Message<?> autenticar(Message<?> message, StompHeaderAccessor accessor) {
+    private void autenticar(StompHeaderAccessor accessor) {
         String header = accessor.getFirstNativeHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             throw new AccessDeniedException("Falta el token en el frame CONNECT");
@@ -135,15 +132,11 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             throw new AccessDeniedException("Sesión revocada");
         }
 
-        Map<String, Object> atributos = new HashMap<>();
-        if (accessor.getSessionAttributes() != null) {
-            atributos.putAll(accessor.getSessionAttributes());
+        Map<String, Object> atributos = accessor.getSessionAttributes();
+        if (atributos != null) {
+            atributos.put(ATRIBUTO_EMAIL, email);
         }
-        atributos.put(ATRIBUTO_EMAIL, email);
-        accessor.setSessionAttributes(atributos);
         accessor.setUser(new UsernamePasswordAuthenticationToken(email, null, List.of()));
-
-        return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
     }
 
     /**

@@ -58,7 +58,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
         assertEquals(0, service.cancelarTurnosPendientesVencidos());
 
         assertEquals(EstadoTurno.PENDIENTE, turno.getEstado());
-        verify(notificaciones, never()).pagoRechazado(any());
+        verify(notificaciones, never()).turnoCambioEstado(any(), any(), any());
     }
 
     @Test
@@ -70,6 +70,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
                 eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
+        when(turnoRepo.findByIdConDetalles(turno.getId())).thenReturn(java.util.Optional.of(turno));
 
         assertEquals(1, service.cancelarTurnosPendientesVencidos());
 
@@ -78,7 +79,9 @@ class TurnoVencimientoPagoConcurrenciaTest {
                 eq(EstadoTurno.PAGO_RECHAZADO), limite.capture());
         assertEquals(20, Math.round(java.time.Duration.between(
                 limite.getValue(), LocalDateTime.now()).toMinutes()));
-        verify(notificaciones).pagoRechazado(any());
+        verify(notificaciones).turnoCambioEstado(any(com.gg.turnlook.features.turno.Turno.class),
+                eq(com.gg.turnlook.features.turno.EstadoTurno.PENDIENTE),
+                eq(com.gg.turnlook.features.turno.EstadoTurno.PAGO_RECHAZADO));
     }
 
     @Test
@@ -90,6 +93,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
                 eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
+        when(turnoRepo.findByIdConDetalles(turno.getId())).thenReturn(java.util.Optional.of(turno));
 
         service.cancelarTurnosPendientesVencidos();
 

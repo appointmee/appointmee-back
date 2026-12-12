@@ -3,6 +3,7 @@ package com.gg.turnlook.features.chat;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
 import com.gg.turnlook.features.chat.dto.MensajeResponseDTO;
 import com.gg.turnlook.features.chat.dto.ParticipanteResponseDTO;
+import com.gg.turnlook.features.imagen.Imagen;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.usuario.Usuario;
 import java.util.List;
@@ -33,10 +34,12 @@ public class ChatMapper {
                 .toList();
 
         Turno turno = conversacion.getTurno();
+        Imagen fotoSucursal = conversacion.getSucursal().getFotoPerfil();
         return new ConversacionDetalleDTO(
                 conversacion.getId(),
                 conversacion.getSucursal().getId(),
                 conversacion.getSucursal().getNombre(),
+                fotoSucursal != null ? fotoSucursal.getFotoValida() : null,
                 turno != null ? turno.getId() : null,
                 turno != null && turno.getServicio() != null
                         ? turno.getServicio().getNombre() : null,

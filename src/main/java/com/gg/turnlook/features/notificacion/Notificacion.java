@@ -22,9 +22,6 @@ import lombok.ToString;
 
 /**
  * Notificación in-app asociada a un usuario.
- *
- * <p>La fecha se genera al persistir y el estado de lectura arranca en {@code false}.
- * La entidad no se expone directamente: el servicio la convierte en DTO.</p>
  */
 @Entity
 @Table(name = "notificaciones")
@@ -37,7 +34,6 @@ public class Notificacion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    /** Destinatario de la notificación; se excluye de toString/equals para no recorrer su grafo. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false)
     @ToString.Exclude
@@ -54,28 +50,26 @@ public class Notificacion {
     @Column(name = "mensaje", nullable = false, length = 500)
     private String mensaje;
 
-    /** Momento de creación; se fija automáticamente antes de persistir. */
     @Column(name = "fecha_creacion", nullable = false)
     private LocalDateTime fechaCreacion;
 
-    /** Estado de lectura in-app, independiente de la marca de lectura del chat. */
     @Column(name = "leida", nullable = false)
     private boolean leida;
 
-    /** Entidad concreta a abrir; opcional para notificaciones sin destino navegable. */
     @Enumerated(EnumType.STRING)
     @Column(name = "destino_tipo", length = 30)
     private TipoDestinoNotificacion destinoTipo;
-    
-    /** Id de la entidad indicada por {@code destinoTipo}; nulo si no hay destino navegable. */
+
     @Column(name = "destino_id")
     private Integer destinoId;
 
-    /** Sucursal asociada al destino, necesaria para las rutas de turnos y pagos. */
     @Column(name = "sucursal_id")
     private Integer sucursalId;
 
-    /** Fija la fecha de creación al persistir, salvo que ya venga definida. */
+    /** Clave de deduplicación por destinatario+evento (evita duplicados por webhooks/reintentos). */
+    @Column(name = "clave_evento", length = 120)
+    private String claveEvento;
+
     @PrePersist
     void asignarFechaCreacion() {
         if (fechaCreacion == null) {

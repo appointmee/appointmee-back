@@ -8,6 +8,7 @@ import com.gg.turnlook.common.util.PaginacionUtil;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.common.util.DiasSemanaUtil;
 import com.gg.turnlook.features.resenia.ReseniaService;
+import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.resenia.ReseniaService.ResumenPuntuacion;
 import com.gg.turnlook.features.solicitud.EstadoSolicitud;
 import com.gg.turnlook.features.solicitud.empleado.dto.SolicitudEmpleadoMiniPropiaDTO;
@@ -61,6 +62,7 @@ public class SolicitudEmpleadoService {
     private final RolService rolService;
     /** Servicio de usuarios, usado para asignar el rol al invitado. */
     private final UsuarioService usuarioService;
+    private final NotificacionEventosService notificaciones;
 
 
     /**
@@ -72,12 +74,15 @@ public class SolicitudEmpleadoService {
      * @param rolService servicio de roles
      * @param usuarioService servicio de usuarios
      */
-    public SolicitudEmpleadoService(SolicitudEmpleadoRepository solicitudEmpleadoRepo, SucursalService sucursalService, ReseniaService reseniaService, RolService rolService, UsuarioService usuarioService) {
+    public SolicitudEmpleadoService(SolicitudEmpleadoRepository solicitudEmpleadoRepo, SucursalService sucursalService,
+                                    ReseniaService reseniaService, RolService rolService, UsuarioService usuarioService,
+                                    NotificacionEventosService notificaciones) {
         this.solicitudEmpleadoRepo = solicitudEmpleadoRepo;
         this.sucursalService = sucursalService;
         this.reseniaService = reseniaService;
         this.rolService = rolService;
         this.usuarioService = usuarioService;
+        this.notificaciones = notificaciones;
     }
 
 
@@ -203,7 +208,9 @@ public class SolicitudEmpleadoService {
             throw new ForbiddenException("No tenes permisos");
         }
 
-        return mapearSolicitud(solicitud);
+        SolicitudEmpleadoResponseDTO detalle = mapearSolicitud(solicitud);
+        detalle.setEsInvitado(solicitud.getEmpleado().getEmail().equals(userEmail));
+        return detalle;
     }
 
 
@@ -241,7 +248,8 @@ public class SolicitudEmpleadoService {
                 reseniaService.getPuntuacionesSucursales(List.of(s.getId()));
 
         SucursalMiniDTO sucursal = new SucursalMiniDTO(
-                s.getId(), s.getNombre(), s.getCategoria().getCategoria().name(),
+                s.getId(), s.getNombre(),
+                s.getCategoria() == null ? null : s.getCategoria().getCategoria().name(),
                 s.getFotoPerfil() == null ? null : s.getFotoPerfil().getFotoValida(),
                 puntuacionDe(puntuaciones.get(s.getId())),
                 cantidadDe(puntuaciones.get(s.getId())),
@@ -293,7 +301,7 @@ public class SolicitudEmpleadoService {
     @Transactional
     public void aceptarSolicitud(Integer solicitudId, String userEmail) {
 
-        SolicitudEmpleado solicitud = listarSolicitudPorId(solicitudId);
+        SolicitudEmpleado solicitud = buscarParaResolver(solicitudId);
 
         if (!solicitud.getEmpleado().getEmail().equals(userEmail)) {
             throw new ForbiddenException("No tenes permisos");
@@ -312,6 +320,7 @@ public class SolicitudEmpleadoService {
 
         solicitud.setEstado(EstadoSolicitud.APROBADA);
         solicitudEmpleadoRepo.save(solicitud);
+        notificaciones.invitacionResuelta(solicitud, true);
     }
 
 
@@ -325,9 +334,10 @@ public class SolicitudEmpleadoService {
      * @throws ForbiddenException si el usuario no es el invitado
      * @throws ConflictException si la invitación ya estaba resuelta
      */
+    @Transactional
     public void rechazarSolicitud(Integer solicitudId, String userEmail) {
 
-        SolicitudEmpleado solicitud = listarSolicitudPorId(solicitudId);
+        SolicitudEmpleado solicitud = buscarParaResolver(solicitudId);
 
         if (!solicitud.getEmpleado().getEmail().equals(userEmail)) {
             throw new ForbiddenException("No tenes permisos");
@@ -339,8 +349,13 @@ public class SolicitudEmpleadoService {
 
         solicitud.setEstado(EstadoSolicitud.RECHAZADA);
         solicitudEmpleadoRepo.save(solicitud);
+        notificaciones.invitacionResuelta(solicitud, false);
     }
 
+    private SolicitudEmpleado buscarParaResolver(Integer solicitudId) {
+        return solicitudEmpleadoRepo.findActivaParaResolver(solicitudId)
+                .orElseThrow(() -> new NotFoundException("No se encontró la solicitud"));
+    }
 
     /**
      * Resuelve la sucursal y comprueba que el email pertenezca a su empleador.

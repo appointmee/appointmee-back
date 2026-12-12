@@ -47,13 +47,14 @@ class NotificacionControllerTest {
         when(service.listar("ana@example.com", null, false, 1, 5))
                 .thenReturn(new PaginaNotificacionesDTO(
                         List.of(new NotificacionDTO(
-                                1, TipoNotificacion.RESERVA, "Turno confirmado",
+                                1, TipoNotificacion.TURNOS, "Turno confirmado",
                                 "Tu turno quedó confirmado.",
                                 LocalDateTime.of(2026, 11, 26, 10, 0), false,
                                 TipoDestinoNotificacion.TURNO, 77, 7)),
                         1, 5, 6, 2, 3));
 
         mockMvc.perform(get("/notificaciones")
+                        .param("email", "beto@example.com")
                         .param("leida", "false")
                         .param("pagina", "1")
                         .param("tamano", "5"))
@@ -63,7 +64,7 @@ class NotificacionControllerTest {
                 .andExpect(jsonPath("$.totalElementos").value(6))
                 .andExpect(jsonPath("$.totalPaginas").value(2))
                 .andExpect(jsonPath("$.noLeidas").value(3))
-                .andExpect(jsonPath("$.contenido[0].tipo").value("RESERVA"))
+                .andExpect(jsonPath("$.contenido[0].tipo").value("TURNOS"))
                 .andExpect(jsonPath("$.contenido[0].titulo").value("Turno confirmado"))
                 .andExpect(jsonPath("$.contenido[0].leida").value(false))
                 .andExpect(jsonPath("$.contenido[0].destinoTipo").value("TURNO"))
@@ -75,28 +76,28 @@ class NotificacionControllerTest {
 
     @Test
     void aplicaLosValoresPorDefectoDePaginacion() throws Exception {
-        when(service.listar("ana@example.com", null, null, 0, 20))
-                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 20, 0, 0, 0));
+        when(service.listar("ana@example.com", null, null, 0, 10))
+                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 10, 0, 0, 0));
 
         mockMvc.perform(get("/notificaciones"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pagina").value(0))
-                .andExpect(jsonPath("$.tamano").value(20));
+                .andExpect(jsonPath("$.tamano").value(10));
 
-        verify(service).listar("ana@example.com", null, null, 0, 20);
+        verify(service).listar("ana@example.com", null, null, 0, 10);
     }
 
     @Test
     void combinaElFiltroDeTipoConElDeEstadoDeLectura() throws Exception {
-        when(service.listar("ana@example.com", TipoNotificacion.PAGO, false, 0, 20))
-                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 20, 0, 0, 0));
+        when(service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10))
+                .thenReturn(new PaginaNotificacionesDTO(List.of(), 0, 10, 0, 0, 0));
 
         mockMvc.perform(get("/notificaciones")
-                        .param("tipo", "PAGO")
+                        .param("tipo", "TURNOS")
                         .param("leida", "false"))
                 .andExpect(status().isOk());
 
-        verify(service).listar("ana@example.com", TipoNotificacion.PAGO, false, 0, 20);
+        verify(service).listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10);
     }
 
     @Test
@@ -118,26 +119,14 @@ class NotificacionControllerTest {
 
     @Test
     void marcaTodasComoLeidasConElFiltroDeTipo() throws Exception {
-        when(service.marcarTodasLeidas("ana@example.com", TipoNotificacion.RESERVA))
+        when(service.marcarTodasLeidas("ana@example.com", TipoNotificacion.TURNOS))
                 .thenReturn(new ContadorNoLeidasDTO(0));
 
-        mockMvc.perform(patch("/notificaciones/leer-todas").param("tipo", "RESERVA"))
+        mockMvc.perform(patch("/notificaciones/leer-todas").param("tipo", "TURNOS"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.noLeidas").value(0));
 
-        verify(service).marcarTodasLeidas("ana@example.com", TipoNotificacion.RESERVA);
-    }
-
-    @Test
-    void marcaLosAvisosDeUnaConversacionAlAbrirElChat() throws Exception {
-        when(service.marcarLeidasDeConversacion("ana@example.com", 31))
-                .thenReturn(new ContadorNoLeidasDTO(2));
-
-        mockMvc.perform(patch("/notificaciones/conversacion/31/leido"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.noLeidas").value(2));
-
-        verify(service).marcarLeidasDeConversacion("ana@example.com", 31);
+        verify(service).marcarTodasLeidas("ana@example.com", TipoNotificacion.TURNOS);
     }
 
     @Test

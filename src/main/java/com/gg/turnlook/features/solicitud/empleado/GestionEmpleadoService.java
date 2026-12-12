@@ -1,10 +1,12 @@
 package com.gg.turnlook.features.solicitud.empleado;
 
 import com.gg.turnlook.common.exception.ConflictException;
+import com.gg.turnlook.features.notificacion.NotificacionEventosService;
 import com.gg.turnlook.features.solicitud.EstadoSolicitud;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.usuario.Usuario;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 
@@ -13,14 +15,13 @@ import org.springframework.stereotype.Service;
 /**
  * Crea invitaciones de empleado sin que {@code SucursalService} dependa directamente
  * de {@code SolicitudEmpleadoService} (y evita la dependencia circular inversa).
- * Solo necesita el repositorio, por lo que no orquesta otros servicios.
  */
 @Service
 public class GestionEmpleadoService {
 
 
-    /** Repositorio de invitaciones, único colaborador de esta clase. */
     private final SolicitudEmpleadoRepository solicitudEmpleadoRepo;
+    private final NotificacionEventosService notificaciones;
 
 
 
@@ -29,8 +30,9 @@ public class GestionEmpleadoService {
      *
      * @param solicitudRepo repositorio de invitaciones
      */
-    public GestionEmpleadoService(SolicitudEmpleadoRepository solicitudRepo) {
+    public GestionEmpleadoService(SolicitudEmpleadoRepository solicitudRepo, NotificacionEventosService notificaciones) {
         this.solicitudEmpleadoRepo = solicitudRepo;
+        this.notificaciones = notificaciones;
     }
 
 
@@ -44,6 +46,7 @@ public class GestionEmpleadoService {
      * @throws ConflictException si ya existe una solicitud pendiente para esa
      *         combinación de empleado y sucursal
      */
+    @Transactional
     public void enviarSolicitud(Usuario empleado, Sucursal sucursal){
 
         if (solicitudEmpleadoRepo.existsByEmpleadoIdAndSucursalIdAndEstado(
@@ -55,5 +58,6 @@ public class GestionEmpleadoService {
         SolicitudEmpleado solicitud = new SolicitudEmpleado(sucursal, empleado);
 
         solicitudEmpleadoRepo.save(solicitud);
+        notificaciones.invitacionEnviada(solicitud);
     }
 }

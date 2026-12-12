@@ -1,246 +1,192 @@
 package com.gg.turnlook.features.notificacion;
 
 import com.gg.turnlook.features.solicitud.empleador.SolicitudEmpleador;
+import com.gg.turnlook.features.solicitud.empleado.SolicitudEmpleado;
+import com.gg.turnlook.features.turno.EstadoTurno;
 import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.usuario.Usuario;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Genera las notificaciones in-app derivadas de eventos de negocio (US-NOT-04 / SCRUM-328).
+ * Genera las notificaciones in-app derivadas de eventos de negocio.
  *
- * <p>Es el único lugar donde se definen los textos y los destinatarios de cada evento.
- * Los módulos que producen el evento sólo invocan el método correspondiente después de
- * completar su operación. Ningún fallo al notificar se propaga: la operación original
- * ya se persistió y no debe verse afectada.</p>
+ * Define textos y destinatarios. Los productores invocan estos métodos dentro
+ * de la transacción que registra el cambio de negocio.
  */
 @Service
 @RequiredArgsConstructor
 public class NotificacionEventosService {
 
-    private static final Logger log = LoggerFactory.getLogger(NotificacionEventosService.class);
-
     private final NotificacionService notificacionService;
 
     /**
-     * Reserva nueva: avisa a cliente, profesional asignado y empleador de la sucursal.
+     * Cambio de estado de un turno (distinto de PENDIENTE): avisa a cliente, profesional
+     * asignado y empleador de la sucursal.
      *
-     * @param turno turno recién reservado, con cliente, empleado y servicio ya cargados
+     * @param turno turno ya persistido con el nuevo estado
+     * @param estadoAnterior estado previo; se usa para evitar duplicados/ruido
      */
-    public void turnoReservado(Turno turno) {
-        ejecutar("turno reservado", () -> {
-            Integer turnoId = turno.getId();
-            Integer sucursalId = sucursalId(turno);
-            Set<String> avisados = new HashSet<>();
-
-            avisar(turno.getCliente(), TipoNotificacion.RESERVA,
-                    "Tu reserva fue registrada",
-                    "Tu turno quedó reservado. Te avisaremos cuando se confirme el pago.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(turno.getEmpleado(), TipoNotificacion.RESERVA,
-                    "Nueva reserva",
-                    "Tenés un nuevo turno reservado. Revisá tu agenda.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(empleador(turno), TipoNotificacion.RESERVA,
-                    "Nueva reserva en tu sucursal",
-                    "Se registró un nuevo turno en tu sucursal.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-        });
+    public void turnoCambioEstado(Turno turno, EstadoTurno estadoAnterior) {
+        if (turno != null) {
+            turnoCambioEstado(turno, estadoAnterior, turno.getEstado());
+        }
     }
 
     /**
-     * Cancelación de turno: avisa a las partes del turno.
-     *
-     * @param turno turno cancelado
+     * Las actualizaciones masivas de JPA no sincronizan las entidades ya cargadas.
+     * El productor pasa el estado escrito por el UPDATE después de comprobar que afectó una fila.
      */
-    public void turnoCancelado(Turno turno) {
-        ejecutar("turno cancelado", () -> {
-            Integer turnoId = turno.getId();
-            Integer sucursalId = sucursalId(turno);
-            Set<String> avisados = new HashSet<>();
+    public void turnoCambioEstado(Turno turno, EstadoTurno estadoAnterior, EstadoTurno nuevoEstado) {
+        if (turno == null || turno.getId() == null || nuevoEstado == null
+                || nuevoEstado == estadoAnterior || nuevoEstado == EstadoTurno.PENDIENTE) {
+            return;
+        }
 
-            avisar(turno.getCliente(), TipoNotificacion.CANCELACION,
-                    "Turno cancelado", "Tu turno fue cancelado.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(turno.getEmpleado(), TipoNotificacion.CANCELACION,
-                    "Turno cancelado", "El turno asignado fue cancelado.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(empleador(turno), TipoNotificacion.CANCELACION,
-                    "Turno cancelado", "Se canceló un turno de tu sucursal.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-        });
+        Integer turnoId = turno.getId();
+        Integer sucursalId = sucursalId(turno);
+        String nombreServicio = nombreServicio(turno);
+        String titulo;
+        String mensajeCliente;
+        String mensajeStaff;
+        switch (nuevoEstado) {
+            case CONFIRMADO -> {
+                titulo = "Turno confirmado";
+                mensajeCliente = "Tu turno" + nombreServicio + " fue confirmado.";
+                mensajeStaff = "El turno" + nombreServicio + " fue confirmado.";
+            }
+            case CANCELADO -> {
+                titulo = "Turno cancelado";
+                mensajeCliente = "Tu turno" + nombreServicio + " fue cancelado.";
+                mensajeStaff = "El turno" + nombreServicio + " fue cancelado.";
+            }
+            case REALIZADO -> {
+                titulo = "Turno realizado";
+                mensajeCliente = "Tu turno" + nombreServicio + " fue marcado como realizado.";
+                mensajeStaff = "El turno" + nombreServicio + " fue marcado como realizado.";
+            }
+            case PAGO_RECHAZADO -> {
+                titulo = "Pago rechazado";
+                mensajeCliente = "El pago de tu turno" + nombreServicio + " fue rechazado.";
+                mensajeStaff = "El pago del turno" + nombreServicio + " fue rechazado.";
+            }
+            default -> {
+                return;
+            }
+        }
+
+        String claveEvento = "TURNO:" + turnoId + ":" + nuevoEstado.name();
+        Set<Integer> avisados = new HashSet<>();
+        avisar(turno.getCliente(), TipoNotificacion.TURNOS, titulo, mensajeCliente,
+                TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
+        avisar(turno.getEmpleado(), TipoNotificacion.TURNOS, titulo, mensajeStaff,
+                TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
+        avisar(empleador(turno), TipoNotificacion.TURNOS, titulo, mensajeStaff,
+                TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
     }
 
-    /**
-     * Turno finalizado: el cliente puede reseñar y el profesional ve el cierre del turno.
-     *
-     * @param turno turno que pasó a estado REALIZADO
-     */
-    public void turnoFinalizado(Turno turno) {
-        ejecutar("turno finalizado", () -> {
-            Integer turnoId = turno.getId();
-            Integer sucursalId = sucursalId(turno);
-            Set<String> avisados = new HashSet<>();
-
-            avisar(turno.getCliente(), TipoNotificacion.RESERVA,
-                    "Turno finalizado", "Tu turno finalizó. Ya podés dejar una reseña.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(turno.getEmpleado(), TipoNotificacion.RESERVA,
-                    "Turno finalizado", "El turno finalizó correctamente.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-            avisar(empleador(turno), TipoNotificacion.RESERVA,
-                    "Turno finalizado", "Un turno de tu sucursal finalizó correctamente.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados);
-        });
+    public void invitacionEnviada(SolicitudEmpleado solicitud) {
+        Usuario invitado = solicitud.getEmpleado();
+        Usuario empleador = solicitud.getSucursal().getEmpleador();
+        String sucursal = textoNotificacion(solicitud.getSucursal().getNombre());
+        avisarInvitacion(solicitud, empleador, "ENVIADA", "Invitación enviada",
+                "Enviaste una invitación a " + nombreNotificacion(invitado) + " para trabajar en " + sucursal + ".");
+        avisarInvitacion(solicitud, invitado, "RECIBIDA", "Nueva invitación de trabajo",
+                nombreNotificacion(empleador) + " te invitó a trabajar en " + sucursal + ".");
     }
 
-    /**
-     * Pago aprobado: sólo al cliente que pagó, dueño de la operación de cobro.
-     * El proveedor se resuelve dentro del bloque seguro para que una falla al cargar
-     * los datos de la notificación no afecte al webhook que la disparó.
-     *
-     * @param proveedor carga diferida del turno aprobado, dentro del bloque que aísla fallos
-     */
-    public void pagoAprobado(Supplier<Turno> proveedor) {
-        ejecutar("pago aprobado", () -> {
-            Turno turno = proveedor.get();
-            avisar(turno.getCliente(), TipoNotificacion.PAGO,
-                    "Pago aprobado", "Tu pago fue aprobado y el turno quedó confirmado.",
-                    TipoDestinoNotificacion.PAGO, turno.getId(), sucursalId(turno),
-                    new HashSet<>());
-        });
+    public void invitacionResuelta(SolicitudEmpleado solicitud, boolean aceptada) {
+        String respuesta = aceptada ? "aceptó" : "rechazó";
+        avisarInvitacion(solicitud, solicitud.getSucursal().getEmpleador(), solicitud.getEstado().name(),
+                aceptada ? "Invitación aceptada" : "Invitación rechazada",
+                nombreNotificacion(solicitud.getEmpleado()) + " " + respuesta
+                        + " la invitación para trabajar en " + textoNotificacion(solicitud.getSucursal().getNombre()) + ".");
     }
 
-    /**
-     * Pago rechazado: sólo al cliente, para que pueda reintentar.
-     *
-     * @param proveedor carga diferida del turno rechazado
-     */
-    public void pagoRechazado(Supplier<Turno> proveedor) {
-        ejecutar("pago rechazado", () -> {
-            Turno turno = proveedor.get();
-            avisar(turno.getCliente(), TipoNotificacion.PAGO,
-                    "Pago rechazado", "No se pudo procesar tu pago. Podés intentar nuevamente.",
-                    TipoDestinoNotificacion.PAGO, turno.getId(), sucursalId(turno),
-                    new HashSet<>());
-        });
+    private void avisarInvitacion(SolicitudEmpleado solicitud, Usuario destinatario, String evento,
+                                  String titulo, String mensaje) {
+        notificacionService.registrarSiNoExiste(destinatario, TipoNotificacion.SOLICITUDES,
+                titulo, mensaje, TipoDestinoNotificacion.SOLICITUD_EMPLEADO, solicitud.getId(),
+                solicitud.getSucursal().getId(), "SOLICITUD_EMPLEADO:" + solicitud.getId() + ":" + evento);
     }
 
-    /**
-     * Reseña publicada: al profesional que desarrolló el turno.
-     *
-     * @param turno turno reseñado
-     */
-    public void reseniaPublicada(Turno turno) {
-        ejecutar("reseña publicada", () ->
-                avisar(turno.getEmpleado(), TipoNotificacion.SISTEMA,
-                        "Tu turno fue reseñado",
-                        "El cliente publicó una reseña sobre el turno realizado.",
-                        TipoDestinoNotificacion.TURNO, turno.getId(), sucursalId(turno),
-                        new HashSet<>()));
+    private String nombreNotificacion(Usuario usuario) {
+        return textoNotificacion((usuario.getNombre() + " " + usuario.getApellido()).strip());
+    }
+
+    private String textoNotificacion(String texto) {
+        if (texto.codePointCount(0, texto.length()) <= 100) return texto;
+        return texto.substring(0, texto.offsetByCodePoints(0, 100)) + "…";
+    }
+
+    /** La solicitud de empleador fue enviada correctamente por el usuario. */
+    public void solicitudEnviada(SolicitudEmpleador solicitud) {
+        notificacionService.registrarSiNoExiste(solicitud.getUsuario(), TipoNotificacion.SOLICITUDES,
+                "Solicitud enviada", "Tu solicitud de sucursal fue enviada correctamente.",
+                TipoDestinoNotificacion.SOLICITUD, solicitud.getId(), null,
+                "SOLICITUD:" + solicitud.getId() + ":ENVIADA");
+    }
+
+    public void solicitudRecibida(SolicitudEmpleador solicitud, Usuario administrador) {
+        notificacionService.registrarSiNoExiste(administrador, TipoNotificacion.SOLICITUDES,
+                "Nueva solicitud de sucursal",
+                nombreNotificacion(solicitud.getUsuario()) + " envió una solicitud pendiente de revisión.",
+                TipoDestinoNotificacion.SOLICITUD, solicitud.getId(), null,
+                "SOLICITUD:" + solicitud.getId() + ":RECIBIDA");
     }
 
     /**
      * Solicitud de empleador resuelta: al usuario que la envió.
      *
      * @param solicitud solicitud aprobada o rechazada
-     * @param aprobada {@code true} si la solicitud fue aceptada; define texto y tipo de aviso
+     * @param aprobada {@code true} si la solicitud fue aceptada
      */
     public void solicitudResuelta(SolicitudEmpleador solicitud, boolean aprobada) {
-        ejecutar("solicitud resuelta", () ->
-                avisar(solicitud.getUsuario(), TipoNotificacion.SOLICITUD,
-                        aprobada ? "Solicitud aprobada" : "Solicitud rechazada",
-                        aprobada
-                                ? "Tu solicitud para ser empleador fue aprobada. Ya podés crear sucursales."
-                                : "Tu solicitud para ser empleador fue rechazada. Podés enviar una nueva.",
-                        TipoDestinoNotificacion.SOLICITUD, solicitud.getId(), null,
-                        new HashSet<>()));
+        String estado = aprobada ? "APROBADA" : "RECHAZADA";
+        notificacionService.registrarSiNoExiste(solicitud.getUsuario(), TipoNotificacion.SOLICITUDES,
+                aprobada ? "Solicitud aprobada" : "Solicitud rechazada",
+                aprobada ? "Tu solicitud de sucursal fue aprobada." : "Tu solicitud de sucursal fue rechazada.",
+                TipoDestinoNotificacion.SOLICITUD, solicitud.getId(), null,
+                "SOLICITUD:" + solicitud.getId() + ":" + estado);
     }
 
     /**
-     * Mensaje nuevo: a todos los participantes salvo el autor, sin incluir el contenido.
-     * Los destinatarios se resuelven dentro del bloque seguro: si falla la consulta de
-     * participantes, el mensaje ya enviado no se ve afectado.
+     * Reseña publicada: al profesional que atendió el turno y al empleador de la sucursal.
+     * No notifica al cliente autor ni a terceros.
      *
-     * @param conversacionId conversación donde se envió el mensaje; se usa como destino de la notificación
-     * @param proveedor carga diferida de los participantes distintos del autor
+     * @param turno turno reseñado
      */
-    public void mensajeNuevo(Integer conversacionId, Supplier<List<Usuario>> proveedor) {
-        ejecutar("mensaje nuevo", () -> {
-            Set<String> avisados = new HashSet<>();
-            for (Usuario destinatario : proveedor.get()) {
-                avisar(destinatario, TipoNotificacion.MENSAJE,
-                        "Nuevo mensaje", "Recibiste un mensaje nuevo en una conversación.",
-                        TipoDestinoNotificacion.CONVERSACION, conversacionId, null, avisados);
-            }
-        });
+    public void reseniaPublicada(Turno turno) {
+        Integer turnoId = turno.getId();
+        Integer sucursalId = sucursalId(turno);
+        String nombreServicio = nombreServicio(turno);
+        Set<Integer> avisados = new HashSet<>();
+        if (turno.getCliente() != null) {
+            avisados.add(turno.getCliente().getId());
+        }
+        String claveEvento = "TURNO:" + turnoId + ":RESENA";
+
+        avisar(turno.getEmpleado(), TipoNotificacion.RESENAS,
+                "Nueva reseña recibida",
+                "Recibiste una reseña por el turno" + nombreServicio + ".",
+                TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
+        avisar(empleador(turno), TipoNotificacion.RESENAS,
+                "Nueva reseña en tu sucursal",
+                "Un turno en tu sucursal recibió una calificación.",
+                TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
     }
 
-    /**
-     * Genera una notificación para un destinatario y absorbe errores de registro.
-     * El conjunto de emails evita avisos duplicados cuando una misma persona aparece
-     * en varios roles del evento (por ejemplo, cliente y empleador).
-     *
-     * @param destinatario usuario a avisar; se ignora si no tiene email
-     * @param tipo categoría de la notificación
-     * @param titulo texto breve del aviso
-     * @param mensaje texto descriptivo del aviso
-     * @param destinoTipo entidad a abrir desde la notificación
-     * @param destinoId id de esa entidad
-     * @param sucursalId sucursal para construir la ruta, si aplica
-     * @param avisados emails ya notificados en este evento
-     */
     private void avisar(Usuario destinatario, TipoNotificacion tipo, String titulo,
                         String mensaje, TipoDestinoNotificacion destinoTipo, Integer destinoId,
-                        Integer sucursalId, Set<String> avisados) {
-        if (destinatario == null || destinatario.getEmail() == null) {
-            return;
-        }
-        String email = destinatario.getEmail().trim().toLowerCase(Locale.ROOT);
-        // Normalizar antes de comparar evita dos avisos al mismo email con distinta capitalización.
-        if (email.isEmpty() || !avisados.add(email)) {
-            return;
-        }
-        try {
-            notificacionService.registrar(email, tipo, titulo, mensaje,
-                    destinoTipo, destinoId, sucursalId);
-        } catch (Exception ex) {
-            // No se registran emails ni contenido: la notificación es secundaria.
-            log.warn("No se pudo generar la notificación '{}'. La operación original continúa. Causa: {}",
-                    titulo, ex.getClass().getSimpleName());
+                        Integer sucursalId, Set<Integer> avisados, String claveEvento) {
+        if (destinatario != null && avisados.add(destinatario.getId())) {
+            notificacionService.registrarSiNoExiste(destinatario, tipo, titulo, mensaje,
+                    destinoTipo, destinoId, sucursalId, claveEvento);
         }
     }
 
-    /**
-     * Aísla fallos al extraer datos del evento (relaciones ausentes, proveedores diferidos, etc.).
-     * Ninguna excepción se propaga: la operación de negocio que disparó el aviso ya se completó.
-     *
-     * @param evento nombre del evento, usado sólo en el log
-     * @param accion generación de notificaciones a ejecutar de forma segura
-     */
-    private void ejecutar(String evento, Runnable accion) {
-        try {
-            accion.run();
-        } catch (Exception ex) {
-            log.warn("No se pudo generar la notificación del evento '{}'. La operación original continúa. Causa: {}",
-                    evento, ex.getClass().getSimpleName());
-        }
-    }
-
-    /**
-     * Resuelve la sucursal del servicio del turno sin lanzar excepciones: es un dato
-     * opcional usado para construir rutas de navegación.
-     *
-     * @param turno turno del evento
-     * @return id de la sucursal, o {@code null} si falta alguna relación
-     */
     private Integer sucursalId(Turno turno) {
         if (turno == null || turno.getServicio() == null
                 || turno.getServicio().getSucursal() == null) {
@@ -249,13 +195,14 @@ public class NotificacionEventosService {
         return turno.getServicio().getSucursal().getId();
     }
 
-    /**
-     * Resuelve al empleador de la sucursal del turno para avisarle como responsable
-     * del negocio; devuelve nulo si la relación no está cargada.
-     *
-     * @param turno turno del evento
-     * @return empleador de la sucursal, o {@code null} si no se puede resolver
-     */
+    private String nombreServicio(Turno turno) {
+        if (turno == null || turno.getServicio() == null || turno.getServicio().getNombre() == null
+                || turno.getServicio().getNombre().isBlank()) {
+            return "";
+        }
+        return " de " + turno.getServicio().getNombre().trim();
+    }
+
     private Usuario empleador(Turno turno) {
         if (turno == null || turno.getServicio() == null
                 || turno.getServicio().getSucursal() == null) {

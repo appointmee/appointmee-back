@@ -146,7 +146,7 @@ class PaginacionListadosServiceTest {
         SolicitudEmpleadoRepository repo = mock(SolicitudEmpleadoRepository.class);
         SolicitudEmpleadoService service = new SolicitudEmpleadoService(
                 repo, mock(SucursalService.class), mock(ReseniaService.class),
-                mock(RolService.class), mock(UsuarioService.class));
+                mock(RolService.class), mock(UsuarioService.class), mock(NotificacionEventosService.class));
 
         when(repo.findPageByEmpleadoEmail(EMAIL, PageRequest.of(0, 5)))
                 .thenReturn(new PageImpl<>(solicitudesEmpleado(5), PageRequest.of(0, 5), 12));
@@ -172,7 +172,7 @@ class PaginacionListadosServiceTest {
         SucursalService sucursalService = mock(SucursalService.class);
         SolicitudEmpleadoService service = new SolicitudEmpleadoService(
                 repo, sucursalService, mock(ReseniaService.class),
-                mock(RolService.class), mock(UsuarioService.class));
+                mock(RolService.class), mock(UsuarioService.class), mock(NotificacionEventosService.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(7);
@@ -204,7 +204,7 @@ class PaginacionListadosServiceTest {
         SucursalService sucursalService = mock(SucursalService.class);
         SolicitudEmpleadoService service = new SolicitudEmpleadoService(
                 repo, sucursalService, mock(ReseniaService.class),
-                mock(RolService.class), mock(UsuarioService.class));
+                mock(RolService.class), mock(UsuarioService.class), mock(NotificacionEventosService.class));
 
         Sucursal sucursal = new Sucursal();
         sucursal.setId(7);

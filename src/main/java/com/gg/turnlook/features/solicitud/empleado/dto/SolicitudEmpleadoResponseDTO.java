@@ -33,6 +33,7 @@ public class SolicitudEmpleadoResponseDTO {
     private UsuarioResponseDTO empleado;
     /** Sucursal invitante, con categoría, días de apertura y puntuaciones. */
     private SucursalMiniDTO sucursal;
+    private boolean esInvitado;
 
 
 }

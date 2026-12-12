@@ -887,6 +887,7 @@ public class SucursalService {
      * @throws ForbiddenException si no administra la sucursal
      * @throws ConflictException si el usuario ya es empleado
      */
+    @Transactional
     public void agregarEmpleado(Integer sucursalId, UsuarioEmailDTO userEmail,
                                 String empleadorEmail) {
 

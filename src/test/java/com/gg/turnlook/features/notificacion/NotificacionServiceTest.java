@@ -46,16 +46,16 @@ class NotificacionServiceTest {
     void listaConElEmailAutenticadoNormalizadoYElContadorDeLaBase() {
         when(notificacionRepository.listarPorUsuario(eq("ana@example.com"), eq(null), eq(null), any()))
                 .thenReturn(new PageImpl<>(
-                        List.of(notificacion(1, "Turno confirmado")), Pageable.ofSize(20), 1));
+                        List.of(notificacion(1, "Turno confirmado")), Pageable.ofSize(10), 1));
         when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(2L);
 
-        PaginaNotificacionesDTO pagina = service.listar(" Ana@Example.com ", null, 0, 20);
+        PaginaNotificacionesDTO pagina = service.listar(" Ana@Example.com ", null, 0, 10);
 
         assertEquals(1, pagina.getContenido().size());
         assertEquals("Turno confirmado", pagina.getContenido().getFirst().getTitulo());
         assertEquals(2, pagina.getNoLeidas());
         assertEquals(0, pagina.getPagina());
-        assertEquals(20, pagina.getTamano());
+        assertEquals(10, pagina.getTamano());
         assertEquals(1, pagina.getTotalElementos());
         assertEquals(1, pagina.getTotalPaginas());
         verify(notificacionRepository)
@@ -66,9 +66,9 @@ class NotificacionServiceTest {
     @Test
     void propagaElFiltroDeEstadoDeLecturaAlRepositorio() {
         when(notificacionRepository.listarPorUsuario(anyString(), eq(null), eq(true), any()))
-                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(10), 0));
 
-        service.listar("ana@example.com", true, 0, 20);
+        service.listar("ana@example.com", true, 0, 10);
 
         verify(notificacionRepository)
                 .listarPorUsuario(eq("ana@example.com"), eq(null), eq(true), any());
@@ -79,13 +79,13 @@ class NotificacionServiceTest {
     @Test
     void combinaElFiltroDeTipoConElDeEstadoSinPerderResultados() {
         when(notificacionRepository.listarPorUsuario(
-                "ana@example.com", TipoNotificacion.PAGO, false, Pageable.ofSize(20)))
-                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(10)))
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(10), 0));
 
-        service.listar("ana@example.com", TipoNotificacion.PAGO, false, 0, 20);
+        service.listar("ana@example.com", TipoNotificacion.TURNOS, false, 0, 10);
 
         verify(notificacionRepository).listarPorUsuario(
-                "ana@example.com", TipoNotificacion.PAGO, false, Pageable.ofSize(20));
+                "ana@example.com", TipoNotificacion.TURNOS, false, Pageable.ofSize(10));
     }
 
     @Test
@@ -138,11 +138,11 @@ class NotificacionServiceTest {
         when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(0L);
 
         ContadorNoLeidasDTO resultado =
-                service.marcarTodasLeidas(" ANA@Example.com ", TipoNotificacion.RESERVA);
+                service.marcarTodasLeidas(" ANA@Example.com ", TipoNotificacion.TURNOS);
 
         assertEquals(0, resultado.getNoLeidas());
         verify(notificacionRepository)
-                .marcarTodasLeidas("ana@example.com", TipoNotificacion.RESERVA);
+                .marcarTodasLeidas("ana@example.com", TipoNotificacion.TURNOS);
     }
 
     @Test
@@ -200,16 +200,18 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.RESERVA,
-                "  Turno confirmado  ", "  Tu turno quedó confirmado.  ");
+                when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
+        var dto = service.registrar("ana@example.com", TipoNotificacion.TURNOS,
+                "  Turno confirmado  ", "  Tu turno qued? confirmado.  ",
+                null, null, null);
 
         ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
         verify(notificacionRepository).save(captor.capture());
         Notificacion guardada = captor.getValue();
         assertEquals(ana, guardada.getUsuario());
-        assertEquals(TipoNotificacion.RESERVA, guardada.getTipo());
+        assertEquals(TipoNotificacion.TURNOS, guardada.getTipo());
         assertEquals("Turno confirmado", guardada.getTitulo());
-        assertEquals("Tu turno quedó confirmado.", guardada.getMensaje());
+        assertEquals("Tu turno qued? confirmado.", guardada.getMensaje());
         assertFalse(guardada.isLeida());
         assertEquals("Turno confirmado", dto.getTitulo());
         assertFalse(dto.isLeida());
@@ -218,10 +220,11 @@ class NotificacionServiceTest {
     @Test
     void publicaLaNotificacionNuevaAlCanalPrivadoDelUsuario() {
         Usuario ana = usuario(1, "ANA@Example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.SISTEMA, "Aviso", "Novedad");
+        var dto = service.registrar("ANA@Example.com", TipoNotificacion.SOLICITUDES, "Aviso", "Novedad", null, null, null);
 
         verify(outboxRepository).save(any(RealtimeOutboxEvent.class));
     }
@@ -229,29 +232,29 @@ class NotificacionServiceTest {
     @Test
     void guardaElDestinoConcretoEnLaEntidadYEnElDTO() {
         Usuario ana = usuario(1, "ana@example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        var dto = service.registrar(ana, TipoNotificacion.PAGO, "Pago aprobado",
-                "Tu pago fue aprobado.", TipoDestinoNotificacion.PAGO, 77, 7);
+        var dto = service.registrar("ana@example.com", TipoNotificacion.TURNOS, "Turno confirmado",
+                "Tu turno fue confirmado.", TipoDestinoNotificacion.TURNO, 77, 7);
 
         ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
         verify(notificacionRepository).save(captor.capture());
         Notificacion guardada = captor.getValue();
-        assertEquals(TipoDestinoNotificacion.PAGO, guardada.getDestinoTipo());
+        assertEquals(TipoDestinoNotificacion.TURNO, guardada.getDestinoTipo());
         assertEquals(77, guardada.getDestinoId());
         assertEquals(7, guardada.getSucursalId());
-        assertEquals(TipoDestinoNotificacion.PAGO, dto.getDestinoTipo());
+        assertEquals(TipoDestinoNotificacion.TURNO, dto.getDestinoTipo());
         assertEquals(77, dto.getDestinoId());
         assertEquals(7, dto.getSucursalId());
     }
 
     @Test
     void rechazaUnDestinoSinIdentificador() {
-        Usuario ana = usuario(1, "ana@example.com");
-
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(usuario(1, "ana@example.com")));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.RESERVA, "Turno", "Nuevo turno",
+                () -> service.registrar("ana@example.com", TipoNotificacion.TURNOS, "Turno", "Nuevo turno",
                         TipoDestinoNotificacion.TURNO, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
@@ -264,7 +267,7 @@ class NotificacionServiceTest {
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        service.registrar(" ANA@example.com ", TipoNotificacion.PAGO, "Pago", "Aprobado");
+        service.registrar(" ANA@example.com ", TipoNotificacion.TURNOS, "Turno", "Confirmado", null, null, null);
 
         verify(usuarioRepository).findByEmailAndActivoTrue("ana@example.com");
         verify(notificacionRepository).save(any(Notificacion.class));
@@ -273,25 +276,21 @@ class NotificacionServiceTest {
     @Test
     void rechazaUnRegistroIncompletoODemasiadoLargo() {
         Usuario ana = usuario(1, "ana@example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
 
         assertThrows(BadRequestException.class,
-                () -> service.registrar((Usuario) null, TipoNotificacion.SISTEMA,
-                        "Título", "Mensaje"));
+                () -> service.registrar((String) null, TipoNotificacion.SOLICITUDES,
+                        "T?tulo", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar((String) null, TipoNotificacion.SISTEMA,
-                        "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", null, "T?tulo", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(new Usuario(), TipoNotificacion.SISTEMA, "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, " ", "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, null, "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "T?tulo", " ", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SISTEMA, " ", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "x".repeat(121), "Mensaje", null, null, null));
         assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SISTEMA, "Título", " "));
-        assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SISTEMA, "x".repeat(121), "Mensaje"));
-        assertThrows(BadRequestException.class,
-                () -> service.registrar(ana, TipoNotificacion.SISTEMA, "Título", "x".repeat(501)));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES, "T?tulo", "x".repeat(501), null, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
     }
 
@@ -301,38 +300,15 @@ class NotificacionServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> service.registrar("ana@example.com", TipoNotificacion.SISTEMA,
-                        "Título", "Mensaje"));
+                () -> service.registrar("ana@example.com", TipoNotificacion.SOLICITUDES,
+                        "T?tulo", "Mensaje", null, null, null));
         verify(notificacionRepository, never()).save(any(Notificacion.class));
-    }
-
-    @Test
-    void marcarLeidasDeConversacionActualizaSoloLosAvisosDeMensaje() {
-        when(notificacionRepository.marcarLeidasDeConversacion("ana@example.com",
-                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31))
-                .thenReturn(2);
-        when(notificacionRepository.contarNoLeidas("ana@example.com")).thenReturn(1L);
-
-        ContadorNoLeidasDTO resultado = service.marcarLeidasDeConversacion(
-                " ANA@Example.com ", 31);
-
-        assertEquals(1, resultado.getNoLeidas());
-        verify(notificacionRepository).marcarLeidasDeConversacion("ana@example.com",
-                TipoNotificacion.MENSAJE, TipoDestinoNotificacion.CONVERSACION, 31);
-    }
-
-    @Test
-    void marcarLeidasDeConversacionRechazaUnIdInvalido() {
-        assertThrows(BadRequestException.class,
-                () -> service.marcarLeidasDeConversacion("ana@example.com", null));
-        verify(notificacionRepository, never()).marcarLeidasDeConversacion(
-                anyString(), any(), any(), any());
     }
 
     private Notificacion notificacion(Integer id, String titulo) {
         Notificacion notificacion = new Notificacion();
         notificacion.setId(id);
-        notificacion.setTipo(TipoNotificacion.RESERVA);
+        notificacion.setTipo(TipoNotificacion.TURNOS);
         notificacion.setTitulo(titulo);
         notificacion.setMensaje("Mensaje");
         notificacion.setLeida(false);

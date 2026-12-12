@@ -2,11 +2,13 @@ package com.gg.turnlook.features.solicitud.empleador;
 
 import com.gg.turnlook.features.solicitud.EstadoSolicitud;
 import com.gg.turnlook.features.solicitud.empleador.dto.SolicitudEmpleadorMiniDTO;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,6 +22,9 @@ import org.springframework.data.repository.query.Param;
  */
 public interface SolicitudEmpleadorRepository extends JpaRepository<SolicitudEmpleador, Integer> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from SolicitudEmpleador s where s.id = :id")
+    Optional<SolicitudEmpleador> findParaResolver(@Param("id") Integer id);
 
     /**
      * Indica si el usuario tiene solicitudes en el estado indicado.

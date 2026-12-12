@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -88,7 +89,7 @@ class TurnoCancelacionClienteTest {
         assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
         assertNotNull(turno.getFechaModificacionEstado());
         verify(turnoRepo).save(turno);
-        verify(eventos).turnoCancelado(turno);
+        verify(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
     }
 
     @Test
@@ -99,7 +100,7 @@ class TurnoCancelacionClienteTest {
 
         assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
         verify(turnoRepo).save(turno);
-        verify(eventos).turnoCancelado(turno);
+        verify(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
     }
 
     @Test
@@ -111,7 +112,7 @@ class TurnoCancelacionClienteTest {
 
         assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
         verify(turnoRepo).save(turno);
-        verify(eventos).turnoCancelado(turno);
+        verify(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
     }
 
     @Test
@@ -123,7 +124,7 @@ class TurnoCancelacionClienteTest {
 
         assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
         verify(turnoRepo).save(turno);
-        verify(eventos).turnoCancelado(turno);
+        verify(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
     }
 
     @Test
@@ -135,7 +136,7 @@ class TurnoCancelacionClienteTest {
 
         assertEquals(EstadoTurno.CONFIRMADO, turno.getEstado());
         verify(turnoRepo, never()).save(any(Turno.class));
-        verify(eventos, never()).turnoCancelado(any(Turno.class));
+        verify(eventos, never()).turnoCambioEstado(any(), any());
     }
 
     @Test
@@ -191,7 +192,7 @@ class TurnoCancelacionClienteTest {
         assertEquals(EstadoTurno.REALIZADO, realizado.getEstado());
         assertEquals(EstadoTurno.PAGO_RECHAZADO, rechazado.getEstado());
         verify(turnoRepo, never()).save(any(Turno.class));
-        verify(eventos, never()).turnoCancelado(any(Turno.class));
+        verify(eventos, never()).turnoCambioEstado(any(), any());
     }
 
     @Test
@@ -203,7 +204,7 @@ class TurnoCancelacionClienteTest {
 
         assertEquals(EstadoTurno.CANCELADO, turno.getEstado());
         verify(turnoRepo).save(turno);
-        verify(eventos).turnoCancelado(turno);
+        verify(eventos).turnoCambioEstado(eq(turno), any(EstadoTurno.class));
     }
 
     @Test

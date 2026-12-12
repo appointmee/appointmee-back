@@ -66,6 +66,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario,Integer> {
     @EntityGraph(attributePaths = {"roles", "fotoPerfil"})
     Optional<Usuario> findByEmailAndActivoTrue(String email);
 
+    @Query("select distinct u from Usuario u join u.roles r where u.activo = true and r.rol = :rol")
+    List<Usuario> findActivosPorRol(@Param("rol") ERol rol);
+
     /**
      * Carga un usuario con sus roles, sin foto ni sucursales.
      *

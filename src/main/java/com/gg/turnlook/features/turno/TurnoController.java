@@ -442,7 +442,6 @@ public class TurnoController {
      * @param clienteEmail email del cliente propietario del turno
      * @return detalle del turno con datos actuales del empleado y de la sucursal
      */
-    @PreAuthorize("hasAnyRole('CLIENTE')")
     @GetMapping("/propios/detalles/{turnoId}")
     public ResponseEntity<?> verDetallesTurnosPropios(
             @PathVariable("turnoId") Integer turnoId,
@@ -462,7 +461,6 @@ public class TurnoController {
      * @param clienteEmail email del cliente propietario del turno
      * @return confirmación de la reseña guardada
      */
-    @PreAuthorize("hasRole('CLIENTE')")
     @PostMapping("/{turnoId}/resenia")
     public ResponseEntity<?> reseniarTurnoPropio(@PathVariable("turnoId") Integer turnoId,
                                                  @Valid @RequestBody ReseniaCrearDTO resenia,
