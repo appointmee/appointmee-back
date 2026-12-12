@@ -394,9 +394,9 @@ class NotificacionPersistenciaJpaTest {
         mensaje.setContenido("Consulta sobre el turno");
         mensaje.setClienteMensajeId(UUID.randomUUID());
         chatService.enviar(id, mensaje, datos.cliente().getEmail());
-        assertEquals(1L, chatService.listar(datos.empleado().getEmail()).getFirst().getNoLeidos());
+        assertEquals(1L, chatService.contarNoLeidos(datos.empleado().getEmail()));
         chatService.marcarLeido(id, datos.empleado().getEmail());
-        assertEquals(0L, chatService.listar(datos.empleado().getEmail()).getFirst().getNoLeidos());
+        assertEquals(0L, chatService.contarNoLeidos(datos.empleado().getEmail()));
         destinatarios().forEach(usuario -> assertTrue(leer(usuario).isEmpty()));
     }
 

@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.chat;
 
+import com.gg.turnlook.common.dto.PaginaDTO;
 import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
@@ -49,9 +50,21 @@ public class ChatController {
      * @return resúmenes con contador de no leídos y último mensaje
      */
     @GetMapping
-    public ResponseEntity<List<ConversacionResumenDTO>> listar(
+    public ResponseEntity<PaginaDTO<ConversacionResumenDTO>> listar(
+            @RequestParam(name = "pagina", defaultValue = "0") int pagina,
             @AuthenticationPrincipal String email) {
-        return ResponseEntity.ok(chatService.listar(email));
+        return ResponseEntity.ok(chatService.listar(email, pagina));
+    }
+
+    @GetMapping("/no-leidos")
+    public ResponseEntity<Long> contarNoLeidos(@AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(chatService.contarNoLeidos(email));
+    }
+
+    @GetMapping("/{id}/resumen")
+    public ResponseEntity<ConversacionResumenDTO> obtenerResumen(
+            @PathVariable("id") Integer id, @AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(chatService.obtenerResumen(id, email));
     }
 
     /**

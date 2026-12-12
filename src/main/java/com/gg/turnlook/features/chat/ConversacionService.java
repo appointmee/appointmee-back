@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.chat;
 
+import com.gg.turnlook.common.dto.PaginaDTO;
 import com.gg.turnlook.common.exception.BadRequestException;
 import com.gg.turnlook.common.exception.ConflictException;
 import com.gg.turnlook.common.exception.ForbiddenException;
@@ -13,12 +14,11 @@ import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.turno.TurnoRepository;
 import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioService;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @AllArgsConstructor
 @Service
 public class ConversacionService {
+
+    private static final int CONVERSACIONES_POR_PAGINA = 5;
 
     private final ConversacionRepository conversacionRepo;
     private final MensajeRepository mensajeRepo;
@@ -87,88 +89,26 @@ public class ConversacionService {
         return mapper.aDetalle(conversacion, acceso.participantes(conversacion.getId()));
     }
 
-    /**
-     * Arma el listado de conversaciones del usuario omitiendo las que ya salieron de la
-     * ventana de interacción. Últimos mensajes, participantes y contadores se resuelven
-     * en bloque; el resultado se ordena por fecha del último mensaje, con los chats sin
-     * mensajes al final.
-     *
-     * @param email email del principal autenticado
-     * @return resúmenes con interlocutor, rol y cantidad de no leídos
-     */
     @Transactional(readOnly = true)
-    public List<ConversacionResumenDTO> listar(String email) {
-        Usuario actual = usuarioService.listarUsuarioPorEmail(email);
-        List<ConversacionParticipante> participaciones = acceso.participacionesDe(email);
+    public PaginaDTO<ConversacionResumenDTO> listar(String email, int pagina) {
+        PageRequest solicitud = PageRequest.of(
+                Math.clamp(pagina, 0, Integer.MAX_VALUE / CONVERSACIONES_POR_PAGINA),
+                CONVERSACIONES_POR_PAGINA);
+        Page<ConversacionResumenDTO> resultado = conversacionRepo.listarVisibles(
+                email, ChatAccesoService.limiteVentanaRealizados(), solicitud);
+        return new PaginaDTO<>(resultado.getContent(), resultado.getTotalElements(),
+                resultado.getTotalPages(), resultado.getNumber(), resultado.getSize());
+    }
 
-        // Últimos mensajes, participantes y no leídos se resuelven en bloque para
-        // evitar una consulta por cada conversación del usuario.
-        List<Integer> idsConversaciones = participaciones.stream()
-                .map(p -> p.getConversacion().getId())
-                .toList();
+    @Transactional(readOnly = true)
+    public long contarNoLeidos(String email) {
+        return conversacionRepo.contarNoLeidosVisibles(email, ChatAccesoService.limiteVentanaRealizados());
+    }
 
-        Map<Long, Mensaje> ultimosMensajes = mensajeRepo.findAllById(
-                participaciones.stream()
-                        .map(p -> p.getConversacion().getUltimoMensajeId())
-                        .filter(java.util.Objects::nonNull)
-                        .toList())
-                .stream()
-                .collect(java.util.stream.Collectors.toMap(Mensaje::getId, m -> m, (a, b) -> a));
-
-        Map<Integer, List<ConversacionParticipante>> participantesPorConversacion =
-                acceso.participantesPorConversacion(idsConversaciones);
-
-        Map<Integer, Long> noLeidosPorConversacion = mensajeRepo
-                .contarNoLeidosPorConversacion(email).stream()
-                .collect(java.util.stream.Collectors.toMap(
-                        fila -> ((Number) fila[0]).intValue(),
-                        fila -> ((Number) fila[1]).longValue(),
-                        (a, b) -> a));
-
-        List<ConversacionResumenDTO> resumenes = new ArrayList<>();
-        for (ConversacionParticipante participante : participaciones) {
-            Conversacion conversacion = participante.getConversacion();
-            // Fuera de ventana se omite del listado; no se elimina el historial.
-            if (!acceso.ventanaAbierta(conversacion)) continue;
-
-            Mensaje ultimo = conversacion.getUltimoMensajeId() == null
-                    ? null
-                    : ultimosMensajes.get(conversacion.getUltimoMensajeId());
-
-            long noLeidos = noLeidosPorConversacion.getOrDefault(conversacion.getId(), 0L);
-
-            List<ConversacionParticipante> participantes =
-                    participantesPorConversacion.getOrDefault(conversacion.getId(), List.of());
-            String interlocutor = participantes.stream()
-                    .filter(p -> !p.getUsuario().getId().equals(actual.getId()))
-                    .map(p -> p.getUsuario().getNombre() + " " + p.getUsuario().getApellido())
-                    .findFirst()
-                    .orElse("Sin interlocutor");
-
-            Turno turno = conversacion.getTurno();
-            resumenes.add(new ConversacionResumenDTO(
-                    conversacion.getId(),
-                    conversacion.getSucursal().getId(),
-                    conversacion.getSucursal().getNombre(),
-                    turno != null ? turno.getId() : null,
-                    turno != null && turno.getServicio() != null
-                            ? turno.getServicio().getNombre() : null,
-                    turno != null && turno.getCliente() != null
-                            ? mapper.nombreCompleto(turno.getCliente()) : null,
-                    turno != null && turno.getEmpleado() != null
-                            ? mapper.nombreCompleto(turno.getEmpleado()) : null,
-                    conversacion.getFechaCreacion(),
-                    ultimo != null ? ultimo.getContenido() : null,
-                    ultimo != null ? ultimo.getFechaCreacion() : null,
-                    noLeidos,
-                    interlocutor,
-                    mapper.rolDe(conversacion, actual.getId())));
-        }
-
-        resumenes.sort(Comparator.comparing(
-                ConversacionResumenDTO::getUltimoMensajeFecha,
-                Comparator.nullsLast(Comparator.reverseOrder())));
-        return resumenes;
+    @Transactional(readOnly = true)
+    public ConversacionResumenDTO obtenerResumen(Integer id, String email) {
+        return conversacionRepo.buscarResumenVisible(id, email, ChatAccesoService.limiteVentanaRealizados())
+                .orElseThrow(() -> new NotFoundException("No se encontró la conversación"));
     }
 
     /**
