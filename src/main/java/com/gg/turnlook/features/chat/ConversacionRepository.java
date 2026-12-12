@@ -1,10 +1,14 @@
 package com.gg.turnlook.features.chat;
 
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Acceso a las conversaciones; la unicidad por turno se resuelve aquí y en el índice de la tabla. */
 public interface ConversacionRepository extends JpaRepository<Conversacion, Integer> {
+
+    @EntityGraph(attributePaths = {"sucursal.fotoPerfil", "turno.servicio", "turno.cliente", "turno.empleado"})
+    Optional<Conversacion> findDetalleById(Integer id);
 
     /**
      * Devuelve la conversación de un turno, si ya fue creada.

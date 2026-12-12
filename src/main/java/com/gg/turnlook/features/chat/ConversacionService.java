@@ -181,7 +181,8 @@ public class ConversacionService {
      */
     @Transactional(readOnly = true)
     public ConversacionDetalleDTO obtener(Integer conversacionId, String email) {
-        Conversacion conversacion = acceso.buscarConversacion(conversacionId);
+        Conversacion conversacion = conversacionRepo.findDetalleById(conversacionId)
+                .orElseThrow(() -> new NotFoundException("No se encontró la conversación"));
         acceso.participante(conversacion.getId(), email);
         acceso.validarVentana(conversacion);
         return mapper.aDetalle(conversacion, acceso.participantes(conversacion.getId()));

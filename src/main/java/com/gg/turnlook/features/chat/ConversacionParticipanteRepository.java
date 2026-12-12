@@ -2,6 +2,7 @@ package com.gg.turnlook.features.chat;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -28,6 +29,7 @@ public interface ConversacionParticipanteRepository
      * @param conversacionId conversación consultada
      * @return todas las participaciones registradas
      */
+    @EntityGraph(attributePaths = "usuario")
     List<ConversacionParticipante> findByConversacionId(Integer conversacionId);
 
     /**

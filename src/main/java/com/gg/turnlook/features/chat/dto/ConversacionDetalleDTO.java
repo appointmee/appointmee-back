@@ -15,6 +15,7 @@ public class ConversacionDetalleDTO {
     private Integer id;
     private Integer sucursalId;
     private String sucursalNombre;
+    private String sucursalFotoPerfil;
     private Integer turnoId;
     /** Nombre del servicio del turno asociado, si lo hay. */
     private String servicioNombre;
