@@ -1,5 +1,6 @@
 package com.gg.turnlook.features.chat;
 
+import com.gg.turnlook.common.dto.PaginaDTO;
 import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
@@ -38,8 +39,16 @@ public class ChatService {
      * @param email email del principal autenticado
      * @return resÃºmenes ordenados por fecha del Ãºltimo mensaje
      */
-    public List<ConversacionResumenDTO> listar(String email) {
-        return conversacionService.listar(email);
+    public PaginaDTO<ConversacionResumenDTO> listar(String email, int pagina) {
+        return conversacionService.listar(email, pagina);
+    }
+
+    public long contarNoLeidos(String email) {
+        return conversacionService.contarNoLeidos(email);
+    }
+
+    public ConversacionResumenDTO obtenerResumen(Integer id, String email) {
+        return conversacionService.obtenerResumen(id, email);
     }
 
     /**

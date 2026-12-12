@@ -2,7 +2,11 @@ package com.gg.turnlook.features.chat.ws;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,19 +21,32 @@ import com.gg.turnlook.features.usuario.Usuario;
 import com.gg.turnlook.features.usuario.UsuarioRepository;
 import io.jsonwebtoken.Claims;
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ExecutorSubscribableChannel;
+import org.springframework.messaging.support.GenericMessage;
+import org.springframework.messaging.support.ImmutableMessageChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 
 class ChatWebSocketTest {
 
@@ -51,6 +68,7 @@ class ChatWebSocketTest {
     }
 
     private Message<byte[]> mensaje(StompHeaderAccessor accessor) {
+        accessor.setLeaveMutable(true);
         return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
@@ -81,14 +99,83 @@ class ChatWebSocketTest {
         jwtValido();
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
         accessor.setNativeHeader("Authorization", "Bearer token");
+        Map<String, Object> atributos = new HashMap<>();
+        accessor.setSessionAttributes(atributos);
 
         Message<?> resultado = interceptor.preSend(mensaje(accessor), canal);
 
         assertNotNull(resultado);
         StompHeaderAccessor salida = StompHeaderAccessor.wrap(resultado);
         assertEquals("cliente@example.com", salida.getUser().getName());
-        assertEquals("cliente@example.com",
-                salida.getSessionAttributes().get(JwtChannelInterceptor.ATRIBUTO_EMAIL));
+        assertSame(atributos, salida.getSessionAttributes());
+        assertEquals("cliente@example.com", atributos.get(JwtChannelInterceptor.ATRIBUTO_EMAIL));
+    }
+
+    @Test
+    void conservaIdentidadEntreFramesDeLaMismaSesionStomp() throws Exception {
+        jwtValido();
+        when(acceso.esParticipante(50, "cliente@example.com")).thenReturn(true);
+
+        WebSocketSession sesion = mock(WebSocketSession.class);
+        when(sesion.getId()).thenReturn("sesion-chat");
+        when(sesion.getAttributes()).thenReturn(new HashMap<>());
+        List<String> respuestas = new ArrayList<>();
+        doAnswer(invocacion -> {
+            TextMessage respuesta = invocacion.getArgument(0);
+            respuestas.add(respuesta.getPayload());
+            return null;
+        }).when(sesion).sendMessage(any(TextMessage.class));
+
+        StompSubProtocolHandler protocolo = new StompSubProtocolHandler();
+        ExecutorSubscribableChannel entrada = new ExecutorSubscribableChannel();
+        entrada.addInterceptor(interceptor);
+        // Spring registra este interceptor después de los interceptores de la aplicación.
+        entrada.addInterceptor(new ImmutableMessageChannelInterceptor());
+        protocolo.afterSessionStarted(sesion, entrada);
+        List<StompHeaderAccessor> recibidos = new ArrayList<>();
+        entrada.subscribe(mensaje -> recibidos.add(StompHeaderAccessor.wrap(mensaje)));
+
+        ExecutorSubscribableChannel salida = new ExecutorSubscribableChannel();
+        salida.subscribe(mensaje -> protocolo.handleMessageToClient(sesion, mensaje));
+        SimpleBrokerMessageHandler broker = new SimpleBrokerMessageHandler(
+                entrada, salida, new ExecutorSubscribableChannel(), List.of("/topic", "/queue"));
+        broker.start();
+        try {
+            protocolo.handleMessageFromClient(sesion, new TextMessage(
+                    "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer token\n\n\0"), entrada);
+            assertTrue(respuestas.stream().anyMatch(respuesta -> respuesta.startsWith("CONNECTED\n")),
+                    () -> "No se recibió CONNECTED: " + respuestas);
+
+            protocolo.handleMessageFromClient(sesion, new TextMessage(
+                    "SUBSCRIBE\nid:chat\ndestination:/topic/conversaciones/50\n\n\0"), entrada);
+            protocolo.handleMessageFromClient(sesion, new TextMessage(
+                    "SEND\ndestination:/app/conversaciones/50/mensajes\n\n{}\0"), entrada);
+            protocolo.handleMessageFromClient(sesion, new TextMessage(
+                    "SUBSCRIBE\nid:notificaciones\ndestination:/user/queue/notificaciones\n\n\0"), entrada);
+
+            assertEquals(List.of(StompCommand.CONNECT, StompCommand.SUBSCRIBE, StompCommand.SEND,
+                    StompCommand.SUBSCRIBE), recibidos.stream().map(StompHeaderAccessor::getCommand).toList());
+            assertEquals(List.of("/topic/conversaciones/50", "/app/conversaciones/50/mensajes",
+                    "/user/queue/notificaciones"), recibidos.subList(1, 4).stream()
+                    .map(StompHeaderAccessor::getDestination).toList());
+            for (StompHeaderAccessor frame : recibidos) {
+                assertEquals(sesion.getId(), frame.getSessionId());
+                assertEquals("cliente@example.com", frame.getUser().getName());
+            }
+            assertEquals("cliente@example.com", sesion.getAttributes().get(JwtChannelInterceptor.ATRIBUTO_EMAIL));
+            verify(sesion, never()).close(any(CloseStatus.class));
+
+            protocolo.handleMessageFromClient(sesion, new TextMessage(
+                    "SUBSCRIBE\nid:ajeno\ndestination:/topic/conversaciones/51\n\n\0"), entrada);
+
+            verify(acceso).esParticipante(51, "cliente@example.com");
+            assertEquals(4, recibidos.size());
+            assertTrue(respuestas.stream().anyMatch(respuesta -> respuesta.startsWith("ERROR\n")),
+                    () -> "No se recibió ERROR: " + respuestas);
+            verify(sesion).close(CloseStatus.PROTOCOL_ERROR);
+        } finally {
+            broker.stop();
+        }
     }
 
     @Test
@@ -97,6 +184,17 @@ class ChatWebSocketTest {
 
         assertThrows(AccessDeniedException.class,
                 () -> interceptor.preSend(mensaje(accessor), canal));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StompCommand.class, names = {"CONNECT", "SUBSCRIBE", "SEND"})
+    void rechazaFramesProtegidosSinAccessorOriginal(StompCommand comando) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(comando);
+        Message<byte[]> frame = new GenericMessage<>(new byte[0], accessor.toMap());
+
+        AccessDeniedException error = assertThrows(AccessDeniedException.class,
+                () -> interceptor.preSend(frame, canal));
+        assertEquals("No se pudo recuperar el contexto STOMP", error.getMessage());
     }
 
     @Test

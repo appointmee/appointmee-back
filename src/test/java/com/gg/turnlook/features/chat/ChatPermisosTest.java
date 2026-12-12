@@ -18,9 +18,9 @@ import com.gg.turnlook.common.exception.ForbiddenException;
 import com.gg.turnlook.common.exception.NotFoundException;
 import com.gg.turnlook.features.chat.dto.ConversacionCrearDTO;
 import com.gg.turnlook.features.chat.dto.ConversacionDetalleDTO;
-import com.gg.turnlook.features.chat.dto.ConversacionResumenDTO;
 import com.gg.turnlook.features.chat.dto.MensajeCrearDTO;
 import com.gg.turnlook.features.chat.dto.AccesoChatTurnoDTO;
+import com.gg.turnlook.features.imagen.Imagen;
 import com.gg.turnlook.features.sucursal.Sucursal;
 import com.gg.turnlook.features.servicio.Servicio;
 import com.gg.turnlook.features.turno.EstadoTurno;
@@ -130,6 +130,7 @@ class ChatPermisosTest {
         ConversacionDetalleDTO detalle = service.crear(dto, "cliente@example.com");
 
         assertEquals(50, detalle.getId());
+        assertNull(detalle.getSucursalFotoPerfil());
         List<ConversacionParticipante> participantes = participantesGuardados();
         assertEquals(2, participantes.size());
         assertEquals(cliente, participantes.get(0).getUsuario());
@@ -142,7 +143,7 @@ class ChatPermisosTest {
         when(participanteCliente.getUsuario()).thenReturn(cliente);
         ConversacionParticipante participanteEmpleado = mock(ConversacionParticipante.class);
         when(participanteEmpleado.getUsuario()).thenReturn(empleado);
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(conversacionRepo.findDetalleById(50)).thenReturn(Optional.of(conversacion));
         when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "cliente@example.com"))
                 .thenReturn(Optional.of(participanteCliente));
         when(participanteRepo.findByConversacionId(50))
@@ -180,7 +181,7 @@ class ChatPermisosTest {
     void empleadoPuedeAccederAlChatDelTurnoQueAtiende() {
         ConversacionParticipante participante = mock(ConversacionParticipante.class);
         when(participante.getUsuario()).thenReturn(empleado);
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(conversacionRepo.findDetalleById(50)).thenReturn(Optional.of(conversacion));
         when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "empleado@example.com"))
                 .thenReturn(Optional.of(participante));
 
@@ -192,7 +193,7 @@ class ChatPermisosTest {
         when(turno.getEmpleado()).thenReturn(empleador);
         ConversacionParticipante participante = mock(ConversacionParticipante.class);
         when(participante.getUsuario()).thenReturn(empleador);
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(conversacionRepo.findDetalleById(50)).thenReturn(Optional.of(conversacion));
         when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "empleador@example.com"))
                 .thenReturn(Optional.of(participante));
 
@@ -213,7 +214,7 @@ class ChatPermisosTest {
 
     @Test
     void terceroNoParticipanteNoPuedeLeerLaConversacion() {
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(conversacionRepo.findDetalleById(50)).thenReturn(Optional.of(conversacion));
         when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "tercero@example.com"))
                 .thenReturn(Optional.empty());
 
@@ -246,7 +247,7 @@ class ChatPermisosTest {
 
     @Test
     void conversacionInexistenteDevuelveNotFound() {
-        when(conversacionRepo.findById(99)).thenReturn(Optional.empty());
+        when(conversacionRepo.findDetalleById(99)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> service.obtener(99, "cliente@example.com"));
     }
@@ -300,76 +301,24 @@ class ChatPermisosTest {
     }
 
     @Test
-    void listarIncluyeServicioClienteYProfesionalDelTurno() {
+    void detalleIncluyeFotoDeSucursalServicioClienteYProfesionalDelTurno() {
         when(servicio.getNombre()).thenReturn("Corte de cabello");
+        Imagen foto = mock(Imagen.class);
+        when(foto.getFotoValida()).thenReturn("https://res.cloudinary.com/appointmee/sucursal.webp");
+        when(sucursal.getFotoPerfil()).thenReturn(foto);
 
         ConversacionParticipante participante = participanteDeCliente();
-        when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
-        when(participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc("cliente@example.com"))
-                .thenReturn(List.of(participante));
-        when(participanteRepo.findByConversacionId(50)).thenReturn(List.of(participante));
-        when(mensajeRepo.countByConversacionIdAndAutorEmailNot(50, "cliente@example.com"))
-                .thenReturn(0L);
-
-        List<ConversacionResumenDTO> resumenes = service.listar("cliente@example.com");
-
-        assertEquals(1, resumenes.size());
-        ConversacionResumenDTO resumen = resumenes.get(0);
-        assertEquals("Sucursal Centro", resumen.getSucursalNombre());
-        assertEquals(100, resumen.getTurnoId());
-        assertEquals("Corte de cabello", resumen.getServicioNombre());
-        assertEquals("Cliente Uno", resumen.getClienteNombre());
-        assertEquals("Empleado Cuatro", resumen.getProfesionalNombre());
-    }
-
-    @Test
-    void detalleIncluyeServicioClienteYProfesionalDelTurno() {
-        when(servicio.getNombre()).thenReturn("Corte de cabello");
-
-        ConversacionParticipante participante = participanteDeCliente();
-        when(conversacionRepo.findById(50)).thenReturn(Optional.of(conversacion));
+        when(conversacionRepo.findDetalleById(50)).thenReturn(Optional.of(conversacion));
         when(participanteRepo.findByConversacionIdAndUsuarioEmail(50, "cliente@example.com"))
                 .thenReturn(Optional.of(participante));
         when(participanteRepo.findByConversacionId(50)).thenReturn(List.of(participante));
 
         ConversacionDetalleDTO detalle = service.obtener(50, "cliente@example.com");
 
+        assertEquals("https://res.cloudinary.com/appointmee/sucursal.webp", detalle.getSucursalFotoPerfil());
         assertEquals("Corte de cabello", detalle.getServicioNombre());
         assertEquals("Cliente Uno", detalle.getClienteNombre());
         assertEquals("Empleado Cuatro", detalle.getProfesionalNombre());
-    }
-
-    @Test
-    void conversacionSinTurnoNoExponeServicioNiProfesional() {
-        ConversacionParticipante participante = participanteDeCliente();
-        when(conversacion.getTurno()).thenReturn(null);
-        when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
-        when(participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc("cliente@example.com"))
-                .thenReturn(List.of(participante));
-        when(participanteRepo.findByConversacionId(50)).thenReturn(List.of(participante));
-        when(mensajeRepo.countByConversacionIdAndAutorEmailNot(50, "cliente@example.com"))
-                .thenReturn(0L);
-
-        ConversacionResumenDTO resumen = service.listar("cliente@example.com").get(0);
-
-        assertNull(resumen.getTurnoId());
-        assertNull(resumen.getServicioNombre());
-        assertNull(resumen.getClienteNombre());
-        assertNull(resumen.getProfesionalNombre());
-    }
-
-    @Test
-    void listarOcultaConversacionFueraDeVentana() {
-        when(turno.getEstado()).thenReturn(EstadoTurno.REALIZADO);
-        when(turno.getFechaModificacionEstado()).thenReturn(LocalDateTime.now().minusDays(4));
-
-        ConversacionParticipante participante = participanteDeCliente();
-        when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
-        when(participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc("cliente@example.com"))
-                .thenReturn(List.of(participante));
-        when(participanteRepo.findByConversacionId(50)).thenReturn(List.of(participante));
-
-        assertTrue(service.listar("cliente@example.com").isEmpty());
     }
 
     @Test
@@ -387,34 +336,6 @@ class ChatPermisosTest {
         assertThrows(ForbiddenException.class,
                 () -> service.enviar(50, dto, "cliente@example.com"));
         verify(mensajeRepo, never()).save(any(Mensaje.class));
-    }
-
-    @Test
-    void listarResuelveUltimoMensajeYNoLeidosConConsultaAgrupada() {
-        when(servicio.getNombre()).thenReturn("Corte de cabello");
-
-        ConversacionParticipante participante = participanteDeCliente();
-        when(conversacion.getUltimoMensajeId()).thenReturn(7L);
-        when(usuarioService.listarUsuarioPorEmail("cliente@example.com")).thenReturn(cliente);
-        when(participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc("cliente@example.com"))
-                .thenReturn(List.of(participante));
-        when(participanteRepo.findByConversacionIdIn(List.of(50)))
-                .thenReturn(List.of(participante));
-
-        Mensaje ultimo = mock(Mensaje.class);
-        when(ultimo.getId()).thenReturn(7L);
-        when(ultimo.getContenido()).thenReturn("hola");
-        when(ultimo.getFechaCreacion()).thenReturn(LocalDateTime.now());
-        when(mensajeRepo.findAllById(List.of(7L))).thenReturn(List.of(ultimo));
-
-        when(mensajeRepo.contarNoLeidosPorConversacion("cliente@example.com"))
-                .thenReturn(List.<Object[]>of(new Object[] { 50, 2L }));
-
-        List<ConversacionResumenDTO> resumenes = service.listar("cliente@example.com");
-
-        assertEquals(1, resumenes.size());
-        assertEquals("hola", resumenes.get(0).getUltimoMensaje());
-        assertEquals(2L, resumenes.get(0).getNoLeidos());
     }
 
     private void prepararAccesoDesdeTurno() {

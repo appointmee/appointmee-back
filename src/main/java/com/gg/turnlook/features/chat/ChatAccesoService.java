@@ -7,7 +7,6 @@ import com.gg.turnlook.features.turno.Turno;
 import com.gg.turnlook.features.usuario.Usuario;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -60,33 +59,6 @@ public class ChatAccesoService {
      */
     public List<ConversacionParticipante> participantes(Integer conversacionId) {
         return participanteRepo.findByConversacionId(conversacionId);
-    }
-
-    /**
-     * Resuelve las participaciones de varias conversaciones en una sola consulta y las
-     * indexa por id de conversación, evitando N+1 consultas en el listado de resúmenes.
-     *
-     * @param conversacionIds ids de las conversaciones a resolver; vacío devuelve un mapa inmutable
-     * @return participaciones agrupadas por conversación
-     */
-    public Map<Integer, List<ConversacionParticipante>> participantesPorConversacion(
-            List<Integer> conversacionIds) {
-        if (conversacionIds == null || conversacionIds.isEmpty()) {
-            return Map.of();
-        }
-        return participanteRepo.findByConversacionIdIn(conversacionIds).stream()
-                .collect(java.util.stream.Collectors.groupingBy(
-                        p -> p.getConversacion().getId()));
-    }
-
-    /**
-     * Conversaciones en las que participa el usuario, ordenadas por id descendente.
-     *
-     * @param emailDelParticipante email del principal autenticado
-     * @return participaciones del usuario
-     */
-    public List<ConversacionParticipante> participacionesDe(String emailDelParticipante) {
-        return participanteRepo.findByUsuarioEmailOrderByConversacionIdDesc(emailDelParticipante);
     }
 
     /**
@@ -154,7 +126,11 @@ public class ChatAccesoService {
         LocalDateTime fin = turno.getFechaModificacionEstado() != null
                 ? turno.getFechaModificacionEstado()
                 : turno.getFechaHora();
-        return fin != null && !LocalDateTime.now().isAfter(fin.plusDays(3));
+        return fin != null && !fin.isBefore(limiteVentanaRealizados());
+    }
+
+    static LocalDateTime limiteVentanaRealizados() {
+        return LocalDateTime.now().minusDays(3);
     }
 
     /**
