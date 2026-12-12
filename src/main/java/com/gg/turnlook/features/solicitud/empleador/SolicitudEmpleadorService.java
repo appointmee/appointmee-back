@@ -122,6 +122,9 @@ public class SolicitudEmpleadorService {
 
         solicitudEmpleadorRepo.save(solicitudFinal);
         notificacionEventosService.solicitudEnviada(solicitudFinal);
+        for (Usuario administrador : usuarioService.listarAdministradoresActivos()) {
+            notificacionEventosService.solicitudRecibida(solicitudFinal, administrador);
+        }
     }
 
 
@@ -347,7 +350,7 @@ public class SolicitudEmpleadorService {
      */
     private SolicitudEmpleador listarSolicitudEmpleadorPorId(Integer solicitudId) {
 
-        return solicitudEmpleadorRepo.findById(solicitudId)
+        return solicitudEmpleadorRepo.findParaResolver(solicitudId)
                 .orElseThrow(() -> new NotFoundException("No se encontró la solicitud"));
     }
 

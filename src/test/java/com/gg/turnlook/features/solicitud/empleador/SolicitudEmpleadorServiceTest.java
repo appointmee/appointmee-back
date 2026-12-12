@@ -350,7 +350,7 @@ class SolicitudEmpleadorServiceTest {
     void apruebaAsignandoRolYRechazaSoloSiEstaPendiente() {
         SolicitudEmpleador pendiente = solicitudDePrueba(EstadoSolicitud.PENDIENTE);
         Rol empleador = mock(Rol.class);
-        when(repo.findById(10)).thenReturn(Optional.of(pendiente));
+        when(repo.findParaResolver(10)).thenReturn(Optional.of(pendiente));
         when(rolService.listarPorRol(ERol.EMPLEADOR)).thenReturn(empleador);
 
         service.aprobarSolicitud(10);
@@ -363,7 +363,7 @@ class SolicitudEmpleadorServiceTest {
     @Test
     void rechazaSolicitudPendiente() {
         SolicitudEmpleador pendiente = solicitudDePrueba(EstadoSolicitud.PENDIENTE);
-        when(repo.findById(12)).thenReturn(Optional.of(pendiente));
+        when(repo.findParaResolver(12)).thenReturn(Optional.of(pendiente));
 
         service.rechazarSolicitud(12);
 

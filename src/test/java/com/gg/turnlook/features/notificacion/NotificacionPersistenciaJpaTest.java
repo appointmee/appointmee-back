@@ -240,14 +240,35 @@ class NotificacionPersistenciaJpaTest {
     }
 
     @Test
-    void solicitudesDelPropietarioSeNotificanAlEnviarAprobarYRechazar() {
+    void solicitudesNotificanAlPropietarioYALosAdministradoresActivos() {
+        List<Usuario> administradores = new TransactionTemplate(transactionManager).execute(status -> {
+            Rol administrador = rol(ERol.ADMINISTRADOR);
+            String sufijo = UUID.randomUUID().toString();
+            Usuario primero = nuevoUsuario("Admin", sufijo);
+            Usuario segundo = nuevoUsuario("OtraAdmin", sufijo);
+            Usuario inactivo = nuevoUsuario("Inactivo", sufijo);
+            for (Usuario usuario : List.of(primero, segundo, inactivo)) usuario.getRoles().add(administrador);
+            inactivo.setActivo(false);
+            return List.of(primero, segundo, inactivo);
+        });
         String email = datos.cliente().getEmail();
         Integer aprobada = enviarSolicitud(email);
         solicitudService.aprobarSolicitud(aprobada);
         Integer rechazada = enviarSolicitud(email);
         solicitudService.rechazarSolicitud(rechazada);
+        assertThrows(ConflictException.class, () -> solicitudService.aprobarSolicitud(rechazada));
         verificarSolicitud(aprobada, "Solicitud aprobada", "fue aprobada.");
         verificarSolicitud(rechazada, "Solicitud rechazada", "fue rechazada.");
+        for (Usuario administrador : administradores.subList(0, 2)) {
+            for (Integer id : List.of(aprobada, rechazada)) {
+                verificar(administrador, id, TipoNotificacion.SOLICITUDES, TipoDestinoNotificacion.SOLICITUD,
+                        "Nueva solicitud de sucursal", "pendiente de revisión.");
+                assertEquals(email, solicitudService.verDetallesSolicitud(id, administrador.getEmail())
+                        .getUsuario().getEmail());
+            }
+            assertEquals(2, leer(administrador).size());
+        }
+        assertTrue(leer(administradores.getLast()).isEmpty());
         assertEquals(4, leer(datos.cliente()).size());
         assertTrue(leer(datos.empleado()).isEmpty());
         assertTrue(leer(datos.empleador()).isEmpty());

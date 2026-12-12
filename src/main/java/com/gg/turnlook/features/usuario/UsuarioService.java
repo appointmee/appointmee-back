@@ -575,6 +575,10 @@ public class UsuarioService {
         verificaciones.invalidarPorUsuario(usuario.getId(), java.time.Instant.now());
     }
 
+    public List<Usuario> listarAdministradoresActivos() {
+        return usRepo.findActivosPorRol(ERol.ADMINISTRADOR);
+    }
+
     /**
      * @param usuario usuario cuyos roles se comprueban
      * @return true si tiene el rol ADMINISTRADOR

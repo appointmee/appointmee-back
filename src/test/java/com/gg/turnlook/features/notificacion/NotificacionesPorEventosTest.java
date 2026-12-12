@@ -132,7 +132,7 @@ class NotificacionesPorEventosTest {
         SolicitudEmpleador solicitud = new SolicitudEmpleador("Motivo", usuario(5, "s@example.com"));
         solicitud.setId(9);
         solicitud.setEstado(EstadoSolicitud.PENDIENTE);
-        when(repo.findById(9)).thenReturn(Optional.of(solicitud));
+        when(repo.findParaResolver(9)).thenReturn(Optional.of(solicitud));
         when(rolService.listarPorRol(ERol.EMPLEADOR)).thenReturn(new Rol());
         doThrow(new RuntimeException("fallo")).when(notificacionService)
                 .registrarSiNoExiste(any(Usuario.class), any(), anyString(), anyString(), any(), any(), any(), anyString());
@@ -152,7 +152,7 @@ class NotificacionesPorEventosTest {
         SolicitudEmpleador solicitud = new SolicitudEmpleador("Motivo", usuario(5, "s@example.com"));
         solicitud.setId(9);
         solicitud.setEstado(EstadoSolicitud.PENDIENTE);
-        when(repo.findById(9)).thenReturn(Optional.of(solicitud));
+        when(repo.findParaResolver(9)).thenReturn(Optional.of(solicitud));
 
         service.rechazarSolicitud(9);
 

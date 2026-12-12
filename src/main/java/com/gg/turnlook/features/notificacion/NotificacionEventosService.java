@@ -129,6 +129,14 @@ public class NotificacionEventosService {
                 "SOLICITUD:" + solicitud.getId() + ":ENVIADA");
     }
 
+    public void solicitudRecibida(SolicitudEmpleador solicitud, Usuario administrador) {
+        notificacionService.registrarSiNoExiste(administrador, TipoNotificacion.SOLICITUDES,
+                "Nueva solicitud de sucursal",
+                nombreNotificacion(solicitud.getUsuario()) + " envió una solicitud pendiente de revisión.",
+                TipoDestinoNotificacion.SOLICITUD, solicitud.getId(), null,
+                "SOLICITUD:" + solicitud.getId() + ":RECIBIDA");
+    }
+
     /**
      * Solicitud de empleador resuelta: al usuario que la envió.
      *
