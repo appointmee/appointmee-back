@@ -91,16 +91,20 @@ public class NotificacionService {
                 notificacionRepository.contarNoLeidas(emailAutenticado(email)));
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificacionDTO registrar(String email, TipoNotificacion tipo,
                                      String titulo, String mensaje,
                                      TipoDestinoNotificacion destinoTipo, Integer destinoId,
                                      Integer sucursalId) {
-        return registrarSiNoExiste(email, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, null);
+        String destinatario = emailDestino(email);
+        validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
+        Usuario usuario = usuarioRepository.findByEmailAndActivoTrue(destinatario)
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
+        return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, null);
     }
 
     /**
-     * Crea la notificación sólo si no existe ya una con la misma clave para el destinatario.
+     * Crea la notificaci?n s?lo si no existe ya una con la misma clave para el destinatario.
      * Esto evita duplicados ante webhooks repetidos o reintentos.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -109,14 +113,25 @@ public class NotificacionService {
                                                TipoDestinoNotificacion destinoTipo, Integer destinoId,
                                                Integer sucursalId, String claveEvento) {
         String destinatario = emailDestino(email);
-        if (claveEvento != null && !claveEvento.isBlank()
-                && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, claveEvento)) {
+        String clave = (claveEvento == null || claveEvento.isBlank()) ? null : claveEvento.trim();
+        validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
+        if (clave != null
+                && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, clave)) {
             return null;
         }
 
         Usuario usuario = usuarioRepository.findByEmailAndActivoTrue(destinatario)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
-        return registrar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, claveEvento);
+        try {
+            return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId, clave);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // Carrera entre existsBy y save, o webhook/reintento simult?neo: la notificaci?n ya existe.
+            if (clave != null
+                    && notificacionRepository.existsByUsuarioEmailAndClaveEvento(destinatario, clave)) {
+                return null;
+            }
+            throw ex;
+        }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -125,7 +140,14 @@ public class NotificacionService {
                                      TipoDestinoNotificacion destinoTipo, Integer destinoId,
                                      Integer sucursalId, String claveEvento) {
         validar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId);
+        return guardar(usuario, tipo, titulo, mensaje, destinoTipo, destinoId, sucursalId,
+                (claveEvento == null || claveEvento.isBlank()) ? null : claveEvento.trim());
+    }
 
+    private NotificacionDTO guardar(Usuario usuario, TipoNotificacion tipo,
+                                    String titulo, String mensaje,
+                                    TipoDestinoNotificacion destinoTipo, Integer destinoId,
+                                    Integer sucursalId, String claveEvento) {
         Notificacion notificacion = new Notificacion();
         notificacion.setUsuario(usuario);
         notificacion.setTipo(tipo);
@@ -173,20 +195,25 @@ public class NotificacionService {
     private void validar(Usuario usuario, TipoNotificacion tipo, String titulo, String mensaje,
                          TipoDestinoNotificacion destinoTipo, Integer destinoId) {
         if (usuario == null || usuario.getId() == null) {
-            throw new BadRequestException("La notificación debe pertenecer a un usuario");
+            throw new BadRequestException("La notificaci?n debe pertenecer a un usuario");
         }
+        validarDatos(tipo, titulo, mensaje, destinoTipo, destinoId);
+    }
+
+    private void validarDatos(TipoNotificacion tipo, String titulo, String mensaje,
+                              TipoDestinoNotificacion destinoTipo, Integer destinoId) {
         if (tipo == null) {
-            throw new BadRequestException("El tipo de notificación es obligatorio");
+            throw new BadRequestException("El tipo de notificaci?n es obligatorio");
         }
         if (titulo == null || titulo.isBlank()) {
-            throw new BadRequestException("El título de la notificación es obligatorio");
+            throw new BadRequestException("El t?tulo de la notificaci?n es obligatorio");
         }
         if (titulo.trim().length() > LONGITUD_TITULO) {
             throw new BadRequestException(
-                    "El título no puede superar los " + LONGITUD_TITULO + " caracteres");
+                    "El t?tulo no puede superar los " + LONGITUD_TITULO + " caracteres");
         }
         if (mensaje == null || mensaje.isBlank()) {
-            throw new BadRequestException("El mensaje de la notificación es obligatorio");
+            throw new BadRequestException("El mensaje de la notificaci?n es obligatorio");
         }
         if (mensaje.trim().length() > LONGITUD_MENSAJE) {
             throw new BadRequestException(
@@ -194,7 +221,7 @@ public class NotificacionService {
         }
         if (destinoTipo != null && (destinoId == null || destinoId <= 0)) {
             throw new BadRequestException(
-                    "El destino de la notificación requiere un identificador válido");
+                    "El destino de la notificaci?n requiere un identificador v?lido");
         }
     }
 

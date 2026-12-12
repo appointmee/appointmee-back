@@ -130,20 +130,21 @@ public class NotificacionEventosService {
      * @param turno turno reseñado
      */
     public void reseniaPublicada(Turno turno) {
-        ejecutar("reseña publicada", () -> {
+        ejecutar("rese?a publicada", () -> {
             Integer turnoId = turno.getId();
             Integer sucursalId = sucursalId(turno);
             String nombreServicio = nombreServicio(turno);
             Set<String> avisados = new HashSet<>();
+            String claveEvento = "TURNO:" + turnoId + ":RESENA";
 
             avisar(turno.getEmpleado(), TipoNotificacion.RESENAS,
-                    "Nueva reseña recibida",
-                    "Recibiste una reseña por el turno" + nombreServicio + ".",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, "RESENA");
+                    "Nueva rese?a recibida",
+                    "Recibiste una rese?a por el turno" + nombreServicio + ".",
+                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
             avisar(empleador(turno), TipoNotificacion.RESENAS,
-                    "Nueva reseña en tu sucursal",
-                    "Se publicó una reseña sobre un turno" + nombreServicio + " de tu sucursal.",
-                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, "RESENA");
+                    "Nueva rese?a en tu sucursal",
+                    "Se public? una rese?a sobre un turno" + nombreServicio + " de tu sucursal.",
+                    TipoDestinoNotificacion.TURNO, turnoId, sucursalId, avisados, claveEvento);
         });
     }
 
@@ -161,20 +162,21 @@ public class NotificacionEventosService {
             notificacionService.registrarSiNoExiste(email, tipo, titulo, mensaje,
                     destinoTipo, destinoId, sucursalId, claveEvento);
         } catch (Exception ex) {
-            log.warn("No se pudo generar la notificación '{}'. La operación original continúa. Causa: {}",
-                    titulo, ex.getClass().getSimpleName());
+            log.warn("No se pudo generar la notificaci?n '{}' para destino {}. La operaci?n original contin?a. Causa: {} - {}",
+                    titulo, destinoTipo, ex.getClass().getSimpleName(), ex.getMessage());
         }
     }
+
+
 
     private void ejecutar(String evento, Runnable accion) {
         try {
             accion.run();
         } catch (Exception ex) {
-            log.warn("No se pudo generar la notificación del evento '{}'. La operación original continúa. Causa: {}",
-                    evento, ex.getClass().getSimpleName());
+            log.warn("No se pudo generar la notificaci?n del evento '{}'. La operaci?n original contin?a. Causa: {} - {}",
+                    evento, ex.getClass().getSimpleName(), ex.getMessage());
         }
     }
-
     private Integer sucursalId(Turno turno) {
         if (turno == null || turno.getServicio() == null
                 || turno.getServicio().getSucursal() == null) {
