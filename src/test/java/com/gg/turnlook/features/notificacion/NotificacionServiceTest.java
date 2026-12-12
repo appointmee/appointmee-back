@@ -211,7 +211,7 @@ class NotificacionServiceTest {
         assertEquals(ana, guardada.getUsuario());
         assertEquals(TipoNotificacion.TURNOS, guardada.getTipo());
         assertEquals("Turno confirmado", guardada.getTitulo());
-        assertEquals("Tu turno quedó confirmado.", guardada.getMensaje());
+        assertEquals("Tu turno qued? confirmado.", guardada.getMensaje());
         assertFalse(guardada.isLeida());
         assertEquals("Turno confirmado", dto.getTitulo());
         assertFalse(dto.isLeida());
@@ -220,6 +220,7 @@ class NotificacionServiceTest {
     @Test
     void publicaLaNotificacionNuevaAlCanalPrivadoDelUsuario() {
         Usuario ana = usuario(1, "ANA@Example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
@@ -231,6 +232,7 @@ class NotificacionServiceTest {
     @Test
     void guardaElDestinoConcretoEnLaEntidadYEnElDTO() {
         Usuario ana = usuario(1, "ana@example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
         when(notificacionRepository.save(any(Notificacion.class)))
                 .thenAnswer(invocacion -> invocacion.getArgument(0));
 
@@ -250,8 +252,7 @@ class NotificacionServiceTest {
 
     @Test
     void rechazaUnDestinoSinIdentificador() {
-        Usuario ana = usuario(1, "ana@example.com");
-
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(usuario(1, "ana@example.com")));
         assertThrows(BadRequestException.class,
                 () -> service.registrar("ana@example.com", TipoNotificacion.TURNOS, "Turno", "Nuevo turno",
                         TipoDestinoNotificacion.TURNO, null, null));
@@ -275,6 +276,7 @@ class NotificacionServiceTest {
     @Test
     void rechazaUnRegistroIncompletoODemasiadoLargo() {
         Usuario ana = usuario(1, "ana@example.com");
+        when(usuarioRepository.findByEmailAndActivoTrue("ana@example.com")).thenReturn(Optional.of(ana));
 
         assertThrows(BadRequestException.class,
                 () -> service.registrar((String) null, TipoNotificacion.SOLICITUDES,

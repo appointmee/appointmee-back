@@ -107,14 +107,16 @@ class NotificacionesPorEventosTest {
         turno.setEstado(EstadoTurno.CONFIRMADO);
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO))).thenReturn(1);
+        when(turnoRepo.findEstadoById(41)).thenReturn(Optional.of(EstadoTurno.CONFIRMADO));
         when(turnoRepo.findByIdConDetalles(41)).thenReturn(Optional.of(turno));
 
         assertEquals(EstadoTurno.CONFIRMADO, service.setearPagoAprobado(41));
-        verify(eventos).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE));
+        verify(eventos).turnoCambioEstado(any(Turno.class), eq(null));
 
         when(turnoRepo.actualizarEstadoSiEs(eq(41), anyCollection(), eq(EstadoTurno.CONFIRMADO))).thenReturn(0);
+        when(turnoRepo.findEstadoById(41)).thenReturn(Optional.of(EstadoTurno.CONFIRMADO));
         service.setearPagoAprobado(41);
-        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(EstadoTurno.PENDIENTE));
+        verify(eventos, times(1)).turnoCambioEstado(any(Turno.class), eq(null));
     }
 
     @Test

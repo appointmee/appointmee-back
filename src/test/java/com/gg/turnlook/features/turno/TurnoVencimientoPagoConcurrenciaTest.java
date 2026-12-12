@@ -70,6 +70,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
                 eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
+        when(turnoRepo.findByIdConDetalles(turno.getId())).thenReturn(java.util.Optional.of(turno));
 
         assertEquals(1, service.cancelarTurnosPendientesVencidos());
 
@@ -90,6 +91,7 @@ class TurnoVencimientoPagoConcurrenciaTest {
         when(turnoRepo.rechazarPendienteVencidoSiEs(anyInt(), eq(EstadoTurno.PENDIENTE),
                 eq(EstadoTurno.PAGO_RECHAZADO), any()))
                 .thenReturn(1);
+        when(turnoRepo.findByIdConDetalles(turno.getId())).thenReturn(java.util.Optional.of(turno));
 
         service.cancelarTurnosPendientesVencidos();
 

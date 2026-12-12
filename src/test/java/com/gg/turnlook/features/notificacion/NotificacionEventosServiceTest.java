@@ -52,7 +52,7 @@ class NotificacionEventosServiceTest {
         assertTrue(registros.stream().allMatch(r -> r.tipo() == TipoNotificacion.TURNOS));
         assertTrue(registros.stream().allMatch(r -> r.destinoTipo() == TipoDestinoNotificacion.TURNO));
         assertTrue(registros.stream().allMatch(r -> Integer.valueOf(41).equals(r.destinoId())));
-        assertTrue(registros.stream().allMatch(r -> r.claveEvento() != null && r.claveEvento().contains("TURNO:41:ESTADO:CONFIRMADO")));
+        assertTrue(registros.stream().allMatch(r -> r.claveEvento() != null && r.claveEvento().contains("TURNO:41:CONFIRMADO")));
     }
 
     @Test
